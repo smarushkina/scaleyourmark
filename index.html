@@ -5817,9 +5817,7 @@ function Acct(){
     е налице. Ако гледаме само него, показваме преписките, а полето за нова
     парола не се вижда — точно това беше счупено. */
  if(!auth || recovering) return `${pageHead({bg:'Профил',en:'Account'},
-   {bg:'Вход и регистрация',en:'Sign in and register'},
-   {bg:'Профилът пази черновата ви и е начинът адвокатът да се свърже с вас.',
-    en:'Your account keeps the draft and is how the lawyer reaches you.'})}
+   {bg:'Вход и регистрация',en:'Sign in and register'})}
   <section class="sec"><div class="wrap">${authBox()}</div></section>`;
 
  const pwBar = pwNotice ? `<div class="helpbar" style="margin-bottom:18px"><span class="ht">${esc(L(pwNotice))}</span></div>` : '';
