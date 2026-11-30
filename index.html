@@ -5802,6 +5802,51 @@ async function dossierDownloadImage(){
  }catch(e){ window.open(dossier.imageUrl,'_blank','noopener') }
 }
 
+/* Съобщение до адвоката по конкретна преписка. Минава през същата функция
+   `contact`, като темата носи номера на преписката и марката — така писмото
+   в пощата на кантората е свързано със заявката без допълнителни уточнения. */
+let msgRef=null, msgText='', msgBusy=false, msgNote=null;
+function msgCard(){
+ if(!msgRef || !matters.some(m=>m.ref===msgRef)) msgRef=matters[0].ref;
+ return `<div class="card pad stack" id="msgcard" style="gap:12px">
+  <div class="kicker">${lang==='bg'?'Съобщение до адвоката':'Message to the lawyer'}</div>
+  <p class="quiet" style="margin:0">${lang==='bg'
+    ?'Изберете заявката, за която се отнася съобщението. То ще бъде автоматично свързано със съответната преписка. Отговаряме в рамките на един работен ден.'
+    :'Select the application your message concerns. It will be linked automatically to the relevant matter. We respond within one working day.'}</p>
+  <div class="field"><label for="msg_ref">${lang==='bg'?'Заявка':'Application'}</label>
+   <select id="msg_ref">${matters.map(m=>`<option value="${esc(m.ref)}"${m.ref===msgRef?' selected':''}>${esc(m.ref)} — ${esc(m.mark_text||(lang==='bg'?'(без словен елемент)':'(no word element)'))}</option>`).join('')}</select></div>
+  <div class="field"><label for="msg_text">${lang==='bg'?'Съобщение':'Message'}</label>
+   <textarea id="msg_text" rows="5" maxlength="5000">${esc(msgText)}</textarea></div>
+  ${msgNote?`<div class="helpbar"><span class="ht">${esc(msgNote)}</span></div>`:''}
+  <button class="btn btn-primary" id="msg_send" style="align-self:start"${msgBusy?' disabled':''}>${msgBusy
+    ?(lang==='bg'?'Изпращаме…':'Sending…'):(lang==='bg'?'Изпратете съобщението':'Send message')}</button>
+ </div>`;
+}
+async function sendMatterMsg(){
+ if(msgBusy) return;
+ const sel=app.querySelector('#msg_ref'), ta=app.querySelector('#msg_text');
+ msgRef=sel?sel.value:msgRef; msgText=ta?ta.value:msgText;
+ const text=msgText.trim();
+ if(text.length<5){ msgNote=lang==='bg'?'Напишете съобщението си.':'Please enter your message.'; render(); return; }
+ const m=matters.find(x=>x.ref===msgRef)||{};
+ const name=(auth.name||'').trim().length>=2?auth.name.trim():auth.email;
+ msgBusy=true; msgNote=null; render();
+ try{
+  const {data,error}=await sb.functions.invoke('contact',{body:{
+    name:name, email:auth.email,
+    topic:`Преписка ${msgRef}${m.mark_text?' — '+m.mark_text:''}`.slice(0,120),
+    message:`Съобщение от профила по преписка ${msgRef}`+(m.mark_text?` (марка „${m.mark_text}“)`:'')+`\n\n${text}`, company:''}});
+  let code=data&&data.error;
+  if(error){ try{ const j=await error.context.json(); code=j&&j.error }catch(e){} code=code||'send' }
+  if(code) throw new Error(code);
+  msgText=''; msgNote=lang==='bg'?'Съобщението е изпратено. Отговаряме в рамките на един работен ден.':'Your message has been sent. We respond within one working day.';
+ }catch(e){
+  msgNote=String(e.message)==='too_many'
+   ?(lang==='bg'?'Изпратени са твърде много съобщения за кратко време. Моля, опитайте отново след около час.':'Too many messages in a short time. Please try again in about an hour.')
+   :(lang==='bg'?'Съобщението не беше изпратено. Моля, опитайте отново или пишете на office@scaleyourmark.com.':'The message could not be sent. Please try again or email office@scaleyourmark.com.');
+ }
+ msgBusy=false; render();
+}
 function Acct(){
  const f=officialFee();
  /* При смяна на забравена парола връзката вече е влязла в профила, тоест auth
@@ -5834,9 +5879,11 @@ function Acct(){
    const sub=m.status==='draft'
      ? (lang==='bg'?'чернова, стъпка ':'draft, step ')+(m.current_step||1)+'/9 · '+esc(m.ref)
        +`<div style="margin-top:7px"><button class="btn btn-quiet" data-resume="${esc(m.id)}" style="padding:5px 12px;font-size:12.5px">${
-          open?(lang==='bg'?'Продължете (текуща) →':'Continue (current) →'):(lang==='bg'?'Продължете →':'Continue →')}</button></div>`
+          open?(lang==='bg'?'Продължете (текуща) →':'Continue (current) →'):(lang==='bg'?'Продължете →':'Continue →')}</button>
+          <button class="btn btn-quiet" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button></div>`
      : esc(m.ref)+`<div style="margin-top:7px"><button class="btn btn-gold" data-monafter="1" data-ref="${esc(m.ref)}" data-mark="${esc(m.mark_text||'')}" style="padding:5px 12px;font-size:12.5px">${
-          lang==='bg'?'+ Заявете мониторинг':'+ Order trademark monitoring'}</button></div>`;
+          lang==='bg'?'+ Заявете мониторинг':'+ Order trademark monitoring'}</button>
+          <button class="btn btn-quiet" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button></div>`;
    return `<tr>${cell(esc(m.mark_text||(lang==='bg'?'(без словен елемент)':'(no word element)')), sub)}
     <td class="num">${ROUTES[m.route]?ROUTES[m.route].code:esc(m.route)}</td>
     <td class="num">${m.class_count||'—'}</td>
@@ -5866,6 +5913,7 @@ function Acct(){
    <thead><tr><th style="padding-left:22px">${lang==='bg'?'Марка':'Mark'}</th><th>${lang==='bg'?'Процедура':'Procedure'}</th><th>${lang==='bg'?'Класове':'Classes'}</th>
     <th>${lang==='bg'?'Състояние':'Status'}</th><th style="text-align:right;padding-right:22px">${lang==='bg'?'Такса':'Fee'}</th></tr></thead>
    <tbody>${rows}</tbody></table></div></div>
+  ${remote && matters && matters.length ? msgCard() : ''}
   <div class="card pad stack" style="gap:11px">
    <div class="kicker">${lang==='bg'?'Документи и следващи стъпки':'Documents and what follows'}</div>
    <p class="quiet" style="font-size:15px">${lang==='bg'
@@ -5893,6 +5941,11 @@ function ptblLabels(){
 }
 function wire(){
  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>go(b.dataset.p));
+ app.querySelectorAll('[data-msgref]').forEach(b=>b.onclick=()=>{msgRef=b.dataset.msgref;msgNote=null;render();
+   const c=document.getElementById('msgcard'); if(c){c.scrollIntoView({behavior:'smooth',block:'start'}); const t=document.getElementById('msg_text'); if(t) setTimeout(()=>t.focus({preventScroll:true}),350)}});
+ { const ms=app.querySelector('#msg_send'); if(ms) ms.onclick=()=>sendMatterMsg();
+   const mr=app.querySelector('#msg_ref'); if(mr) mr.onchange=()=>{msgRef=mr.value};
+   const mt=app.querySelector('#msg_text'); if(mt) mt.oninput=()=>{msgText=mt.value}; }
  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{authTab=b.dataset.tab;authMsg=null;recovering=false;render()});
 
 
