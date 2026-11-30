@@ -2795,8 +2795,8 @@ function Services(){
  ];
  return `${pageHead({bg:'Други услуги',en:'Other services'},
    {bg:'Услуги по защита на търговската марка след регистрацията',en:'Trademark protection services beyond registration'},
-   {bg:'Правна помощ извън самото заявяване — при спорове, възражения и поддържане на регистрацията.',
-    en:'Legal support beyond filing itself: in disputes, objections and maintaining your registration.'})}
+   {bg:'Правно съдействие на всеки етап от процеса – включително при възникване на спорове, подаване на възражения и предприемане на необходимите действия за запазване и поддържане на регистрацията.',
+    en:'Legal support at every stage of the process — including in the event of disputes, the filing of oppositions and the steps needed to preserve and maintain the registration.'})}
  <section class="sec sec-warm"><div class="wrap">
   <div class="sechead">
    <div style="margin-bottom:13px"><span class="seclabel">${B?'Услуги по оферта':'Services by quote'}</span></div>
@@ -4419,7 +4419,7 @@ function News(){
      :x.ul?`<ul class="copy" style="max-width:none;margin:0;padding-left:20px">${L(x.ul).map(i=>`<li style="margin-bottom:6px">${esc(i)}</li>`).join('')}</ul>`
      :`<p class="copy" style="max-width:none;margin:0">${esc(L(x))}</p>`).join('')}</article>
   <div class="helpbar" style="margin-top:22px;display:block;padding:16px 18px">
-   <div class="kicker" style="margin-bottom:6px">${B?'Поуката':'The takeaway'}</div>
+   <div class="kicker" style="margin-bottom:6px">${B?'Практически изводи':'Practical implications'}</div>
    <p style="margin:0">${esc(L(p.lesson))}</p></div>
   <p class="quiet" style="margin-top:18px">${p.type==='news'
     ?`${B?'Източник':'Source'}: <a href="${esc(p.src.url)}" target="_blank" rel="noopener" style="color:var(--gold);font-weight:600">${esc(p.src.label)}</a>`
