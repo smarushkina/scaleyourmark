@@ -536,6 +536,21 @@ input.needfix, textarea.needfix{border-color:var(--gold-bright)}
 .stepcard .tbl{font-size:14px}
 .tbl td.r{text-align:right; font-family:"DM Mono",monospace; font-variant-numeric:tabular-nums; white-space:nowrap}
 .tblwrap{overflow-x:auto}
+@media (max-width:700px){
+ table.ptbl, table.ptbl tbody, table.ptbl tr, table.ptbl td{display:block; width:100%}
+ table.ptbl thead{display:none}
+ table.ptbl tr{padding:12px 16px; border-bottom:1px solid var(--line)}
+ table.ptbl td{padding:3px 0!important; border:0; text-align:left!important; white-space:normal!important}
+ table.ptbl td:first-child{padding-bottom:6px!important}
+ table.ptbl td[data-label]{display:flex; justify-content:space-between; gap:14px; align-items:baseline}
+ table.ptbl td[data-label]::before{content:attr(data-label); font-family:Karla,system-ui,sans-serif; font-size:11px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); font-weight:600; flex:0 0 42%}
+ table.ptbl td[data-label]{flex-wrap:wrap}
+ table.ptbl td[data-label] > *{text-align:right}
+ table.ptbl td[data-label] > div, table.ptbl td[data-label] > .feenote{flex:1 0 100%; text-align:right!important; white-space:normal!important; font-size:12.5px}
+ table.ptbl td.feec[data-label]{text-align:left!important}
+ table.ptbl td.quiet[data-label]{display:block}
+ table.ptbl td.quiet[data-label]::before{display:block; margin-bottom:2px}
+}
 /* Еднаква височина има смисъл само докато каретата са едно до друго. */
 @media (max-width:900px){ .contactgrid{grid-auto-rows:auto} }
 .gcard{padding:17px 19px 16px; gap:9px}
@@ -1627,14 +1642,11 @@ function authBox(){
    </div>
    <button class="btn btn-primary" id="do_register" style="align-self:start">${lang==='bg'?'Създайте профил':'Create account'}</button>
    <p class="quiet" style="margin-top:10px">${lang==='bg'
-     ?'Всички полета са задължителни. Данните се обработват съгласно Политиката за поверителност и се използват само за водене на преписката.'
-     :'All fields are required. The data is processed under the Privacy Policy and used only to run your matter.'}</p>`;
+     ?'Всички полета са задължителни. Данните се обработват съгласно Политиката за поверителност и се използват само за водене на заявлението.'
+     :'All fields are required. The data is processed under the Privacy Policy and used only to process your application.'}</p>`;
  } else if(authTab==='reset'){
   body=`${F('x_email',lang==='bg'?'Имейл на профила':'Account email','email','ivan@example.com','required')}
-   <button class="btn btn-primary" id="do_reset" style="align-self:start">${lang==='bg'?'Изпратете код за нова парола':'Send a reset code'}</button>
-   <p class="quiet" style="margin-top:10px">${lang==='bg'
-     ?'За сигурност отговорът е един и същ, независимо дали имейлът съществува в системата.'
-     :'For security the answer is the same whether or not the email exists in the system.'}</p>`;
+   <button class="btn btn-primary" id="do_reset" style="align-self:start">${lang==='bg'?'Изпратете код за нова парола':'Send a reset code'}</button>`;
  } else if(authTab==='otp'){
   body=`${F('o_code',lang==='bg'?'Код от имейла':'Code from the email','text','12345678',
         'required inputmode="numeric" autocomplete="one-time-code" maxlength="10"')}
@@ -2453,7 +2465,7 @@ function render(){if((page==='office'||page==='dossier')&&!isAdmin())page='acct'
  const key=page+'|'+state.step+'|'+guideStep+'|'+newsId;
  const sb=app.querySelector('.stepbody'), sh=app.querySelector('#poasheet');
  const keep={same:(key===renderKey), body:sb?sb.scrollTop:0, sheet:sh?sh.scrollTop:0, win:window.scrollY};
- chrome();app.innerHTML=({why:Why,services:Services,news:News,file:File_,guides:Guides,price:Price,about:About,mark:Mark,contact:Contact,acct:Acct,office:Office,dossier:Dossier,terms:Terms,privacy:Privacy,cookies:Cookies}[page]||Why)();wire();heroWire();whyWire();
+ chrome();app.innerHTML=({why:Why,services:Services,news:News,file:File_,guides:Guides,price:Price,about:About,mark:Mark,contact:Contact,acct:Acct,office:Office,dossier:Dossier,terms:Terms,privacy:Privacy,cookies:Cookies}[page]||Why)();wire();heroWire();whyWire();ptblLabels();
  renderKey=key;
  syncRoute();
  /* нова страница, меню или стъпка — винаги от началото, отгоре надолу */
@@ -3396,8 +3408,7 @@ function Guides(){
       .map(([k,t])=>`<a class="inl" href="${hrefFor(k)}" data-p="${k}">${esc(L(t))}</a>`).join(' · ')}</p>
    </div></section>`;
  }
- return `${pageHead({bg:'Библиотека',en:'Resources'},{bg:'Ръководства за регистрация на търговска марка',en:'Trademark registration guides'},
-  {bg:'Същите указания от заявката, събрани за четене преди да започнете.',en:'The guidance from each step of the application, brought together so you can read it before you begin.'})}
+ return `${pageHead({bg:'Библиотека',en:'Resources'},{bg:'Ръководства за регистрация на търговска марка',en:'Trademark registration guides'})}
  <section class="sec"><div class="wrap ggrid">
    ${STEPS.map(s=>`<div class="card gcard stack">
      <div class="kicker">${lang==='bg'?'Стъпка':'Step'} ${String(s.n).padStart(2,'0')}</div>
@@ -4338,7 +4349,7 @@ function Price(){
   {bg:'Фиксирано възнаграждение. Държавната такса се показва отделно и е възстановима до подаването.',
    en:'A fixed professional fee. Official fees are shown separately and are fully refundable until the application is filed.'})}
  <section class="sec"><div class="wrap stack" style="gap:24px">
-   <div class="card" style="overflow:hidden"><div class="tblwrap"><table class="tbl">
+   <div class="card" style="overflow:hidden"><div class="tblwrap"><table class="tbl ptbl">
     <thead><tr><th style="padding-left:22px">${lang==='bg'?'Процедура':'Procedure'}</th><th>${lang==='bg'?'Обхват':'Scope'}</th>
      <th style="text-align:right">${lang==='bg'?'Държавна такса':'Official fee'}</th><th style="text-align:right;padding-right:22px">${lang==='bg'?'Адв. възнаграждение<div class="quiet" style="font-weight:400;text-transform:none;letter-spacing:0">без ДДС</div>':'Professional fee<div class="quiet" style="font-weight:400;text-transform:none;letter-spacing:0">excl. VAT</div>'}</th></tr></thead>
     <tbody>${rows.map(([k,d])=>{const r=ROUTES[k], sv=SERVICE[k];return `<tr>
@@ -4352,7 +4363,7 @@ function Price(){
         :'Bulgarian Patent Office, EUIPO and the Madrid System; written opinion with a risk assessment within three working days.'}</td>
       <td class="r quiet">&#8212;</td><td class="r num" style="padding-right:22px">${money(SEARCH_FEE,'EUR')}</td></tr>
     </tbody></table></div></div>
-   <div class="card" style="overflow:hidden"><div class="tblwrap"><table class="tbl">
+   <div class="card" style="overflow:hidden"><div class="tblwrap"><table class="tbl ptbl">
     <thead><tr><th style="padding-left:22px">${lang==='bg'?'Как расте държавната такса':'How the official fee is calculated'}</th>
      <th class="r">${lang==='bg'?'Първи клас':'First class'}</th><th class="r">${lang==='bg'?'Втори клас':'Second class'}</th>
      <th class="r" style="padding-right:22px">${lang==='bg'?'Всеки следващ':'Each additional class'}</th></tr></thead>
@@ -5889,6 +5900,17 @@ function Acct(){
 }
 
 /* ---------- wiring ---------- */
+/* Таблиците с цени на телефон: всеки ред става карта, а всяка клетка получава
+   етикета от заглавието на колоната си (с отчитане на colspan). */
+function ptblLabels(){
+ document.querySelectorAll('table.ptbl').forEach(t=>{
+  const hs=[...t.querySelectorAll('thead th')].map(th=>th.childNodes[0]?th.childNodes[0].textContent.trim():th.textContent.trim());
+  t.querySelectorAll('tbody tr').forEach(tr=>{let c=0;[...tr.children].forEach(td=>{
+   const span=+(td.getAttribute('colspan')||1);
+   if(c>0) td.setAttribute('data-label',span>1?hs.slice(c,c+span).join(' / '):(hs[c]||''));
+   c+=span;});});
+ });
+}
 function wire(){
  app.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>go(b.dataset.p));
  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{authTab=b.dataset.tab;authMsg=null;recovering=false;render()});
