@@ -5809,7 +5809,7 @@ let msgRef=null, msgText='', msgBusy=false, msgNote=null;
 function msgCard(){
  if(!msgRef || !matters.some(m=>m.ref===msgRef)) msgRef=matters[0].ref;
  return `<div class="card pad stack" id="msgcard" style="gap:12px">
-  <div class="kicker">${lang==='bg'?'Съобщение до адвоката':'Message to the lawyer'}</div>
+  <div class="kicker">${lang==='bg'?'Изпрати съобщение':'Send a message'}</div>
   <p class="quiet" style="margin:0">${lang==='bg'
     ?'Изберете заявката, за която се отнася съобщението. То ще бъде автоматично свързано със съответната преписка. Отговаряме в рамките на един работен ден.'
     :'Select the application your message concerns. It will be linked automatically to the relevant matter. We respond within one working day.'}</p>
