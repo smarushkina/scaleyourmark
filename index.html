@@ -2412,13 +2412,13 @@ function twocol(arr){
  return `<div class="twocol" style="--rows:${rows}">${t.map(x=>`<p class="copy">${brand(x)}</p>`).join('')}</div>`;
 }
 
+/* Текстът под заглавието (l) вече не се показва на нито една страница. */
 function pageHead(k,t,l,extra){
  return `<section class="sec sec-navy pagehead">
   <div class="wrap stack" style="gap:5px;max-width:900px;width:100%">
    ${k?`<div class="kicker">${esc(L(k))}</div>`:''}
    <h1 style="font-size:clamp(20px,2.1vw,26px)">${esc(L(t))}</h1>
    <div class="goldrule"></div>
-   ${l?`<p class="lede" style="font-size:14.5px;line-height:1.45">${esc(L(l)).replace(/\n/g,"<br>")}</p>`:''}
    ${extra||''}
   </div></section>`;
 }
