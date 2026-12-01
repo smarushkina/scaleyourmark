@@ -3401,23 +3401,7 @@ function Guides(){
          lang==='bg'?'Прочетете ръководството →':'Read the Guidelines →'}</a>`:''}
      </div>
     </div>`).join('')}
-   <div class="card gcard stack">
-    <div class="kicker">${lang==='bg'?'След подаването':'After filing'}</div>
-    <h3 class="gtitle">${lang==='bg'?'Допълнителни услуги':'Additional services'}</h3>
-    <p class="gintro">${lang==='bg'
-      ?'Работата по вече заявена или регистрирана марка се възлага отделно от заявяването, с отделна оферта и срок.'
-      :'Work on trademarks that have already been filed or registered is handled separately from the application, with its own quote and timeline.'}</p>
-    <div><h4 class="gneed">${lang==='bg'?'Какво включва':'What it covers'}</h4>
-     <ul class="glist">${(lang==='bg'
-       ?['Мониторинг на нови сходни заявки','Отговор при опозиция, отказ или нередовност',
-         'Преговори и споразумения за съвместно съществуване','Прехвърляне, лицензия и подновяване на 10 години']
-       :['Monitoring of new similar filings','Response to an opposition, refusal or deficiency',
-         'Negotiations and coexistence agreements','Assignment, licensing and renewal every ten years']
-      ).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
-    <div style="margin-top:auto">
-     <button class="btn btn-quiet gread" data-p="contact">${lang==='bg'?'Пишете ни →':'Contact us →'}</button>
-    </div>
-   </div></div></section>`;
+   </div></section>`;
 }
 
 /* Един блок от ръководството. Типът решава вида, не авторът на текста. */
