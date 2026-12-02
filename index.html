@@ -6540,9 +6540,9 @@ const NOINDEX=['acct','office','dossier'];
 
 /* [заглавие до ~60 знака, описание до ~160 знака] */
 const SEO={
- why:{bg:['Регистрация на търговска марка онлайн | ScaleYourMark',
+ why:{bg:['ScaleYourMark — регистрация на търговска марка онлайн',
           'Заявете търговската си марка в България, ЕС или по Мадридската система по ясни стъпки. Адвокат преглежда преписката и я подава във ведомството.'],
-      en:['Register a Trademark Online – Bulgaria & EU | ScaleYourMark',
+      en:['ScaleYourMark — Register a Trademark Online in Bulgaria & EU',
           'File your trademark in Bulgaria, the EU or under the Madrid System through clear, guided steps. A lawyer reviews your application and files it.']},
  about:{bg:['За нас – адвокат по търговски марки | ScaleYourMark',
             'Кой стои зад ScaleYourMark: адвокат Силвия Марушкина и практиката ѝ по регистрация и защита на търговски марки в България и ЕС.'],
@@ -6670,7 +6670,8 @@ function applyHead(){
  headMeta('property','og:locale:alternate',lang==='bg'?'en_GB':'bg_BG');
  headMeta('property','article:published_time',s.post?seoDate(s.post.d):null);
 
- const org={'@type':['LegalService','Organization'],'@id':SITE+'/#org',name:'ScaleYourMark',
+ const BRAND_ALT=['Scale Your Mark','Scaleyourmark','СкейлЙорМарк'];
+ const org={'@type':['LegalService','Organization'],'@id':SITE+'/#org',name:'ScaleYourMark',alternateName:BRAND_ALT,
   legalName:'СкейлЙорМарк ЕООД',url:SITE+'/',logo:SITE+'/logo.png',image:SITE+'/og-image.png',
   email:'office@scaleyourmark.com',
   identifier:{'@type':'PropertyValue',propertyID:'ЕИК',value:'208978671'},
@@ -6679,7 +6680,7 @@ function applyHead(){
   availableLanguage:['bg','en'],
   founder:{'@type':'Person','@id':SITE+'/#lawyer',name:lang==='bg'?'Силвия Марушкина':'Silviya Marushkina',jobTitle:lang==='bg'?'Адвокат':'Attorney-at-law'},
   knowsAbout:['Trademark registration','EU trade mark','Madrid System','Nice Classification','Trademark opposition']};
- const site={'@type':'WebSite','@id':SITE+'/#website',url:SITE+'/',name:'ScaleYourMark',inLanguage:['bg','en'],publisher:{'@id':SITE+'/#org'}};
+ const site={'@type':'WebSite','@id':SITE+'/#website',url:SITE+'/',name:'ScaleYourMark',alternateName:BRAND_ALT,inLanguage:['bg','en'],publisher:{'@id':SITE+'/#org'}};
  const crumbs=[{name:'ScaleYourMark',url:SITE+pathFor('why')}];
  if(page!=='why'){ const n=NAV.find(x=>x.id===page); crumbs.push({name:n?L(n):s.title.replace(/ \| .*$/,''),url:SITE+hrefFor(page)}) }
  if(s.post) crumbs.push({name:L(s.post.t),url});
