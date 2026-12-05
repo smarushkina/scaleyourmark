@@ -6540,21 +6540,21 @@ const NOINDEX=['acct','office','dossier'];
 
 /* [заглавие до ~60 знака, описание до ~160 знака] */
 const SEO={
- why:{bg:['ScaleYourMark — регистрация на търговска марка онлайн',
+ why:{bg:['ScaleYourMark - регистрация на търговска марка онлайн',
           'Заявете търговската си марка в България, ЕС или по Мадридската система по ясни стъпки. Адвокат преглежда преписката и я подава във ведомството.'],
-      en:['ScaleYourMark — Register a Trademark Online in Bulgaria & EU',
+      en:['ScaleYourMark - Register a Trademark Online in Bulgaria & EU',
           'File your trademark in Bulgaria, the EU or under the Madrid System through clear, guided steps. A lawyer reviews your application and files it.']},
- about:{bg:['За нас – адвокат по търговски марки | ScaleYourMark',
+ about:{bg:['За нас - адвокат по търговски марки | ScaleYourMark',
             'Кой стои зад ScaleYourMark: адвокат Силвия Марушкина и практиката ѝ по регистрация и защита на търговски марки в България и ЕС.'],
-        en:['About Us – Trademark Lawyer in Sofia | ScaleYourMark',
+        en:['About Us - Trademark Lawyer in Sofia | ScaleYourMark',
             'Who is behind ScaleYourMark: attorney Silviya Marushkina and her practice in trademark registration and protection in Bulgaria and the EU.']},
  mark:{bg:['Какво е търговска марка и защо да я регистрирате | ScaleYourMark',
            'Какво защитава търговската марка, какво дава регистрацията, кои решения се вземат преди подаването и как се избира територия на закрила.'],
        en:['What Is a Trademark and Why Register It | ScaleYourMark',
            'What a trademark protects, what registration gives you, the decisions to make before filing, and how to choose where to protect your brand.']},
- services:{bg:['Услуги по търговски марки – опозиции, мониторинг | ScaleYourMark',
+ services:{bg:['Услуги по търговски марки - опозиции, мониторинг | ScaleYourMark',
                'Стратегия за закрила, мониторинг, подаване и отговор на опозиция, отговор на нередовност или отказ, медиация и подновяване на търговска марка.'],
-           en:['Trademark Services – Oppositions, Watch | ScaleYourMark',
+           en:['Trademark Services - Oppositions, Watch | ScaleYourMark',
                'Protection strategy, trademark watch, filing and defending oppositions, replies to deficiencies and refusals, mediation and renewal.']},
  file:{bg:['Заявяване на търговска марка стъпка по стъпка | ScaleYourMark',
            'Подгответе заявката за търговска марка онлайн в девет стъпки: територия, проучване, вид на знака, стоки и услуги, заявител и плащане.'],
@@ -6630,13 +6630,15 @@ function applyPath(pathname){
 }
 
 function seoCut(t,n){ t=String(t||'').replace(/\s+/g,' ').trim(); return t.length<=n?t:t.slice(0,n-1).replace(/[\s,.;:–-]+\S*$/,'')+'…' }
+/* В заглавието на таба — обикновено тире, не дълго. */
+function seoDash(t){ return String(t).replace(/\s+[—–]\s+/g,' - ') }
 function seoNow(){
  const p=(page==='dossier')?'office':page;
  const base=(SEO[p]||SEO.why)[lang];
  const post=(p==='news'&&newsId)?POSTS.find(x=>x.id===newsId):null;
  const gs=(p==='guides'&&guideStep&&GUIDE[guideStep])?STEPS[guideStep-1]:null;
- if(post) return {title:L(post.t)+' | ScaleYourMark', desc:seoCut(L(post.s),160), post};
- if(gs) return {title:(GSEO[guideStep]?L(GSEO[guideStep]):L(gs.t))+' | ScaleYourMark', desc:seoCut(L(gs.i),160), guide:gs};
+ if(post) return {title:seoDash(L(post.t))+' | ScaleYourMark', desc:seoCut(L(post.s),160), post};
+ if(gs) return {title:seoDash(GSEO[guideStep]?L(GSEO[guideStep]):L(gs.t))+' | ScaleYourMark', desc:seoCut(L(gs.i),160), guide:gs};
  return {title:base[0], desc:base[1]};
 }
 function headMeta(attr,key,val){
