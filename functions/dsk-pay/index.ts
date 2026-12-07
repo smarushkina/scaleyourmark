@@ -22,7 +22,14 @@
      DSK_PASS           паролата му
      DSK_CALLBACK_KEY   общ ключ за checksum (по желание; иска се от банката)
      DSK_GATEWAY        друг адрес на API-то (по желание)
-     SITE_URL           https://scaleyourmark.com (по подразбиране)        */
+     SITE_URL           https://scaleyourmark.com (по подразбиране)
+     NAPDESK_KEY_ID     ndk_test_… / ndk_live_…  (Наредба Н-18, документ по чл. 52о)
+     NAPDESK_SECRET     nds_…                    (показва се веднъж в NAPdesk)
+
+   Наредба Н-18 (чл. 3, ал. 17 и чл. 52о): при всяко платено с карта
+   плащане NAPdesk издава електронния документ с QR код, праща го на
+   клиента и включва продажбата в месечния одиторски файл. Виж раздел
+   „NAPdesk“ по-долу и db/011_napdesk.sql.                               */
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_KEY  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -161,6 +168,175 @@ function mapStatus(j: any): string {
   return "registered";
 }
 
+/* ——— NAPdesk (Наредба Н-18) ————————————————————————————————————
+   Документацията: https://napdesk.bg/dokumentaciya/api/spravochnik
+   Подпис: base64(HMAC-SHA256(NAPDESK_SECRET, timestamp + "." + тяло)).
+
+   Правила тук:
+   • Пращаме само платени поръчки (код 2 — собствен ПОС на банка) и
+     върнатите суми. NAPdesk номерира бележките и прави одиторския файл.
+   • id към NAPdesk е „dsk-<id на реда>“, затова повторна заявка не
+     издава втора бележка (replayed: true).
+   • Тестов ПОС (DSK_ENV=test) + истински ключ (ndk_live_) = НЕ пращаме:
+     иначе тестово плащане би получило истинска бележка и би влязло
+     във файла за НАП.
+   • Грешка в NAPdesk никога не спира плащането. Неизпратеното се
+     опитва отново от reconcile всяка минута (napdesk_sent_at is null). */
+const NAPDESK_KEY_ID = (Deno.env.get("NAPDESK_KEY_ID") ?? "").trim();
+const NAPDESK_SECRET = (Deno.env.get("NAPDESK_SECRET") ?? "").trim();
+const NAPDESK_API = "https://app.napdesk.bg/api/v1";
+const NAPDESK_LIVE = NAPDESK_KEY_ID.startsWith("ndk_live_");
+
+function napdeskEnabled() {
+  if (!NAPDESK_KEY_ID || !NAPDESK_SECRET) return false;
+  if (ENV === "test" && NAPDESK_LIVE) {
+    console.error("napdesk: тестов ПОС с истински ключ — не се праща");
+    return false;
+  }
+  return true;
+}
+
+async function napdesk(path: string, body?: unknown) {
+  const raw = body === undefined ? "" : JSON.stringify(body);
+  const ts = Math.floor(Date.now() / 1000).toString();
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(NAPDESK_SECRET),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${ts}.${raw}`)));
+  let bin = ""; for (const b of mac) bin += String.fromCharCode(b);
+  const r = await fetch(NAPDESK_API + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-napdesk-key-id": NAPDESK_KEY_ID,
+      "x-napdesk-timestamp": ts,
+      "x-napdesk-signature": btoa(bin),
+    },
+    body: body === undefined ? undefined : raw,
+  });
+  let data: any = null;
+  try { data = await r.json(); } catch { /* празен отговор */ }
+  return { status: r.status, data };
+}
+
+const ROUTE_NAME: Record<string, string> = {
+  bg_nat: "Национална марка (България)",
+  eutm:   "Марка на Европейския съюз",
+  madrid: "Международна регистрация (Мадрид)",
+};
+const OFFICE_NAME: Record<string, string> = {
+  bg_nat: "Патентно ведомство на РБ",
+  eutm:   "EUIPO",
+};
+const MONITOR_NAME: Record<string, string> = { m6: "6 месеца", y1: "1 година" };
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+/* Редовете на документа от записаната при плащането калкулация.
+   Цените в NAPdesk са С ДДС. Държавната такса се събира от името на
+   клиента и е с vat_rate 0 (група „А“) — да се потвърди със счетоводителя. */
+function napdeskLines(o: any) {
+  const br: Breakdown = o.breakdown;
+  const lines: any[] = [];
+  const add = (name: string, net: number, vat_rate: number) => {
+    if (net > 0) lines.push({ name, quantity: 1, unit_price: r2(vat_rate ? net * (1 + vat_rate / 100) : net), vat_rate });
+  };
+  add(`Заявяване на марка — ${ROUTE_NAME[br.route] ?? br.route}: адвокатско възнаграждение`, br.service, 20);
+  add("Проучване за сходни по-ранни марки", br.search, 20);
+  if (br.monitor) {
+    const per = Object.entries(MONITOR).find(([, v]) => v === br.monitor)?.[0] ?? "";
+    add(`Наблюдение на марката${MONITOR_NAME[per] ? " — " + MONITOR_NAME[per] : ""}`, br.monitor, 20);
+  }
+  if (br.route !== "madrid") add(`Държавна такса — ${OFFICE_NAME[br.route] ?? ""} (от името на клиента)`, br.official, 0);
+  return lines;
+}
+
+async function customerEmail(userId: string): Promise<string | null> {
+  try {
+    const r = await fetch(`${SUPABASE_URL}/auth/v1/admin/users/${userId}`, {
+      headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
+    });
+    if (!r.ok) return null;
+    const u = await r.json();
+    return u && u.email ? String(u.email) : null;
+  } catch { return null; }
+}
+
+/* Платена поръчка → NAPdesk. Записва номера на бележката или грешката. */
+async function napdeskPaid(o: any) {
+  if (!napdeskEnabled() || o.status !== "paid" || o.napdesk_sent_at) return;
+  const now = new Date().toISOString();
+  try {
+    const lines = napdeskLines(o);
+    const total = r2(o.amount_minor / 100);
+    const sum = r2(lines.reduce((s, l) => s + l.unit_price * l.quantity, 0));
+    if (sum !== total) throw new Error(`сборът ${sum} ≠ платеното ${total}`);
+    const email = await customerEmail(o.user_id);
+    const r = await napdesk("/orders", {
+      id: `dsk-${o.id}`,
+      number: o.order_number,
+      status: "paid",
+      placed_at: new Date(o.created_at).toISOString(),
+      paid_at: new Date(o.paid_at ?? now).toISOString(),
+      ...(email ? { customer: { email } } : {}),
+      lines,
+      total,
+      currency: "EUR",
+      payment: {
+        method: "card", provider: "ДСК", own_vpos: true,
+        transaction_id: o.rrn || o.gateway_order_id,
+      },
+    });
+    if (r.status >= 200 && r.status < 300) {
+      const d = r.data || {};
+      if (Array.isArray(d.warnings) && d.warnings.length) console.warn("napdesk warnings", o.id, d.warnings);
+      await patch("vpos_orders", `id=eq.${o.id}`, {
+        napdesk_sent_at: now, napdesk_status: d.status ?? null, napdesk_doc_n: d.doc_n ?? null,
+        napdesk_receipt_url: d.receipt?.url ?? null, napdesk_error: null,
+      });
+    } else {
+      const e = r.data?.error;
+      throw new Error(`HTTP ${r.status} ${e?.code ?? ""} ${e?.field ?? ""} ${e?.message ?? ""}`.trim());
+    }
+  } catch (e) {
+    console.error("napdesk order", o.id, e);
+    await patch("vpos_orders", `id=eq.${o.id}`, {
+      napdesk_error: String(e).slice(0, 300),
+      napdesk_attempts: (o.napdesk_attempts ?? 0) + 1,
+    }).catch(() => {});
+  }
+}
+
+/* Върната или сторнирана сума → NAPdesk /refunds. Връщанията се правят от
+   портала на банката; тук ги откриваме при проверката на статуса.
+   Частични връщания: всяко ново увеличение на върнатата сума е отделно връщане. */
+async function napdeskRefund(o: any, j: any) {
+  if (!napdeskEnabled() || !o.napdesk_sent_at) return;
+  const info = j.paymentAmountInfo || {};
+  const refundedMinor = o.status === "reversed"
+    ? Number(o.amount_minor)
+    : Number(info.refundedAmount ?? o.amount_minor);
+  const already = Number(o.napdesk_refunded_minor ?? 0);
+  const delta = refundedMinor - already;
+  if (!(delta > 0)) return;
+  try {
+    const r = await napdesk("/refunds", {
+      id: `dsk-${o.id}-r${refundedMinor}`,
+      order_id: `dsk-${o.id}`,
+      amount: r2(delta / 100),
+      refunded_at: new Date().toISOString(),
+      method: "card",
+    });
+    if (r.status >= 200 && r.status < 300) {
+      await patch("vpos_orders", `id=eq.${o.id}`, { napdesk_refunded_minor: refundedMinor, napdesk_error: null });
+    } else {
+      const e = r.data?.error;
+      throw new Error(`refund HTTP ${r.status} ${e?.code ?? ""} ${e?.message ?? ""}`.trim());
+    }
+  } catch (e) {
+    console.error("napdesk refund", o.id, e);
+    await patch("vpos_orders", `id=eq.${o.id}`, { napdesk_error: String(e).slice(0, 300) }).catch(() => {});
+  }
+}
+
 /* Пита банката за поръчката и записва резултата. Връща новия ред. */
 async function refresh(order: any) {
   if (!order.gateway_order_id) return order;
@@ -186,7 +362,11 @@ async function refresh(order: any) {
   };
   if (status === "paid" && !order.paid_at) upd.paid_at = new Date().toISOString();
   await patch("vpos_orders", `id=eq.${order.id}`, upd);
-  return { ...order, ...upd };
+  const next = { ...order, ...upd };
+  /* Наредба Н-18: бележка при плащането, запис при връщане. */
+  if (status === "paid") await napdeskPaid(next);
+  else if ((status === "refunded" || status === "reversed") && order.paid_at) await napdeskRefund(next, j);
+  return next;
 }
 
 /* ——— Проверка на checksum по документацията на ДСК:
@@ -291,7 +471,23 @@ async function reconcile() {
       alerted++;
     }
   }
-  return { env: ENV, open: open.length, checked, paid, alerted };
+  /* NAPdesk: 1) платени, но още неизпратени (грешка или прекъсване);
+              2) платени от последните 30 дни — по три на минута, най-дълго
+                 непроверените първо — за да се хванат връщанията от портала. */
+  let napdeskSent = 0, refundChecks = 0;
+  if (napdeskEnabled()) {
+    const month = new Date(Date.now() - 30 * 86400_000).toISOString();
+    const unsent = await rows(`vpos_orders?env=eq.${ENV}&status=eq.paid&napdesk_sent_at=is.null&napdesk_attempts=lt.20&paid_at=gte.${month}&select=*&order=paid_at.asc&limit=10`);
+    for (const o of unsent) {
+      await napdeskPaid(o);
+      napdeskSent++;
+    }
+    const issued = await rows(`vpos_orders?env=eq.${ENV}&status=eq.paid&napdesk_sent_at=not.is.null&paid_at=gte.${month}&select=*&order=updated_at.asc&limit=3`);
+    for (const o of issued) {
+      try { await refresh(o); refundChecks++; } catch (e) { console.error("refund check", o.id, e); }
+    }
+  }
+  return { env: ENV, open: open.length, checked, paid, alerted, napdeskSent, refundChecks };
 }
 
 /* ——— Вход ——————————————————————————————————————————————————— */
@@ -325,7 +521,13 @@ Deno.serve(async (req) => {
   if (b.action === "probe") {
     try {
       const j = await gw("getOrderStatusExtended.do", { orderNumber: "PROBE-" + Date.now(), language: "en" });
-      return json({ env: ENV, gateway: GATEWAY, user: DSK_USER, errorCode: j.errorCode ?? null, errorMessage: j.errorMessage ?? null });
+      /* NAPdesk /ping: първата заявка от сървъра отбелязва магазина като „Свързан“. */
+      let nd: unknown = "not_configured";
+      if (NAPDESK_KEY_ID && NAPDESK_SECRET) {
+        try { const p = await napdesk("/ping"); nd = { status: p.status, live: NAPDESK_LIVE, enabled: napdeskEnabled() }; }
+        catch (e) { nd = { error: String(e) }; }
+      }
+      return json({ env: ENV, gateway: GATEWAY, user: DSK_USER, errorCode: j.errorCode ?? null, errorMessage: j.errorMessage ?? null, napdesk: nd });
     } catch (e) { return json({ env: ENV, gateway: GATEWAY, error: String(e) }, 502); }
   }
   const matterId = String(b.matter_id ?? "");
@@ -347,6 +549,7 @@ Deno.serve(async (req) => {
         amount: o.amount_minor / 100, paid_at: o.paid_at ?? null,
         pan: o.pan_masked ?? null, order_number: o.order_number,
         message: o.action_code_description ?? null,
+        receipt: o.napdesk_receipt_url ?? null,      // бележката по чл. 52о
       });
     }
 
