@@ -186,6 +186,7 @@ const NAPDESK_KEY_ID = (Deno.env.get("NAPDESK_KEY_ID") ?? "").trim();
 const NAPDESK_SECRET = (Deno.env.get("NAPDESK_SECRET") ?? "").trim();
 const NAPDESK_API = "https://app.napdesk.bg/api/v1";
 const NAPDESK_LIVE = NAPDESK_KEY_ID.startsWith("ndk_live_");
+let napdeskPinged = false;
 
 function napdeskEnabled() {
   if (!NAPDESK_KEY_ID || !NAPDESK_SECRET) return false;
@@ -263,6 +264,9 @@ async function customerEmail(userId: string): Promise<string | null> {
 /* Платена поръчка → NAPdesk. Записва номера на бележката или грешката. */
 async function napdeskPaid(o: any) {
   if (!napdeskEnabled() || o.status !== "paid" || o.napdesk_sent_at) return;
+  /* С тестов ключ всяка поръчка се праща само веднъж (napdesk_status = 'test').
+     napdesk_sent_at остава празно, за да се изпрати наново с истинския ключ. */
+  if (!NAPDESK_LIVE && o.napdesk_status === "test") return;
   const now = new Date().toISOString();
   try {
     const lines = napdeskLines(o);
@@ -288,10 +292,17 @@ async function napdeskPaid(o: any) {
     if (r.status >= 200 && r.status < 300) {
       const d = r.data || {};
       if (Array.isArray(d.warnings) && d.warnings.length) console.warn("napdesk warnings", o.id, d.warnings);
-      await patch("vpos_orders", `id=eq.${o.id}`, {
-        napdesk_sent_at: now, napdesk_status: d.status ?? null, napdesk_doc_n: d.doc_n ?? null,
-        napdesk_receipt_url: d.receipt?.url ?? null, napdesk_error: null,
-      });
+      if (d.test === true) {
+        /* Тестов режим: нищо не е издадено и нищо не влиза във файла. */
+        await patch("vpos_orders", `id=eq.${o.id}`, {
+          napdesk_status: "test", napdesk_receipt_url: d.receipt?.url ?? null, napdesk_error: null,
+        });
+      } else {
+        await patch("vpos_orders", `id=eq.${o.id}`, {
+          napdesk_sent_at: now, napdesk_status: d.status ?? null, napdesk_doc_n: d.doc_n ?? null,
+          napdesk_receipt_url: d.receipt?.url ?? null, napdesk_error: null,
+        });
+      }
     } else {
       const e = r.data?.error;
       throw new Error(`HTTP ${r.status} ${e?.code ?? ""} ${e?.field ?? ""} ${e?.message ?? ""}`.trim());
@@ -476,8 +487,19 @@ async function reconcile() {
                  непроверените първо — за да се хванат връщанията от портала. */
   let napdeskSent = 0, refundChecks = 0;
   if (napdeskEnabled()) {
+    /* Една /ping заявка при всяко стартиране — NAPdesk показва „Свързано“. */
+    if (!napdeskPinged) {
+      napdeskPinged = true;
+      try { const p = await napdesk("/ping"); if (p.status !== 200) console.error("napdesk ping", p.status, p.data); }
+      catch (e) { console.error("napdesk ping", e); }
+    }
     const month = new Date(Date.now() - 30 * 86400_000).toISOString();
-    const unsent = await rows(`vpos_orders?env=eq.${ENV}&status=eq.paid&napdesk_sent_at=is.null&napdesk_attempts=lt.20&paid_at=gte.${month}&select=*&order=paid_at.asc&limit=10`);
+    /* Тестов ключ: платени поръчки от двата ПОС режима, още непробвани.
+       Истински ключ: само от текущия режим, включително пробваните с тестовия. */
+    const filter = NAPDESK_LIVE
+      ? `env=eq.${ENV}&status=eq.paid&napdesk_sent_at=is.null`
+      : `status=eq.paid&napdesk_sent_at=is.null&napdesk_status=is.null`;
+    const unsent = await rows(`vpos_orders?${filter}&napdesk_attempts=lt.20&paid_at=gte.${month}&select=*&order=paid_at.asc&limit=10`);
     for (const o of unsent) {
       await napdeskPaid(o);
       napdeskSent++;
