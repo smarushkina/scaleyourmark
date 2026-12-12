@@ -2091,22 +2091,54 @@ async function uploadOtherFile(file){
  }
 }
 
+/* До адвоката отива ОРИГИНАЛНИЯТ файл, както е избран. Смаленото копие
+   (до 440 px, JPEG) е само за прегледа на екрана и за черновата в браузъра.
+   Дотук в хранилището влизаше именно смаленото копие — под препоръката
+   „поне 945 × 945 px“, а PNG губеше прозрачността и точните си цветове. */
+let markFile=null;           // избраният файл, само в паметта на страницата
+const markFileFor=img=>markFile && img && markFile.name===img.name && markFile.size===img.size ? markFile : null;
 async function uploadMarkImage(id){
- const blob = await (await fetch(state.img.url)).blob();
+ const orig = markFileFor(state.img);
+ if(!orig) throw new Error(lang==='bg'?'оригиналният файл на марката не е наличен — изберете го отново в стъпка 3'
+                                      :'the original mark file is not available — choose it again in step 3');
+ const blob = orig;
+ const type = orig.type==='image/png' ? 'image/png' : 'image/jpeg';
  const buf  = await blob.arrayBuffer();
  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))]
                 .map(b=>b.toString(16).padStart(2,'0')).join('');
- const key  = id + '/mark-' + hash.slice(0,12) + '.jpg';
+ const key  = id + '/mark-' + hash.slice(0,12) + (type==='image/png'?'.png':'.jpg');
  const up = await sb.storage.from('matter-files')
-   .upload(key, blob, {contentType:'image/jpeg', upsert:true});
+   .upload(key, blob, {contentType:type, upsert:true});
  if(up.error) throw up.error;
  const {error} = await sb.from('documents').upsert({
    matter_id:id, kind:'mark_image', storage_key:key,
-   filename:(state.img.name||'mark.jpg'), mime_type:'image/jpeg',
+   filename:(orig.name||('mark.'+(type==='image/png'?'png':'jpg'))), mime_type:type,
    byte_size:blob.size, sha256:hash, privileged:false, uploaded_by:auth.id
  }, {onConflict:'matter_id,sha256'});
  if(error) throw error;
  return key;
+}
+/* Преглед до 440 px като data URL — за екрана и за черновата в браузъра. */
+function markPreview(blob){
+ return new Promise((res,rej)=>{
+  const r=new FileReader();
+  r.onerror=()=>rej(new Error('read'));
+  r.onload=()=>{
+   const im=new Image();
+   im.onerror=()=>rej(new Error('image'));
+   im.onload=()=>{
+    const max=440, sc=Math.min(1,max/Math.max(im.width,im.height));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(im.width*sc)); c.height=Math.max(1,Math.round(im.height*sc));
+    const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
+    x.drawImage(im,0,0,c.width,c.height);
+    let url=''; try{url=c.toDataURL('image/jpeg',0.85)}catch(e){url=''}
+    res({url:url, w:im.width, h:im.height});
+   };
+   im.src=r.result;
+  };
+  r.readAsDataURL(blob);
+ });
 }
 
 /* Изображението на марката се качва веднага щом бъде избрано, за да остане в
@@ -2136,7 +2168,8 @@ async function hydrateImg(st){
   const sig=await sb.storage.from('matter-files').createSignedUrl(st.img.storage_key,600);
   const u=sig&&sig.data&&sig.data.signedUrl; if(!u) return;
   const blob=await (await fetch(u)).blob();
-  st.img.url=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(blob)});
+  /* В хранилището стои оригиналът (до 1,5 MB) — в браузъра пазим само прегледа. */
+  st.img.url=(await markPreview(blob)).url;
   st.img.uploaded=true;
  }catch(e){}
 }
@@ -2155,6 +2188,10 @@ function stepBlockers(n){
     m.push(T('изписване на марката','the wording of the mark'));
   if(state.kind!=='word' && !state.img)
     m.push(T('файл с изображението на марката','the file with the mark'));
+  /* Изображение, което не е стигнало до сървъра и чийто оригинал вече го
+     няма (презаредена страница) — трябва да се избере отново. */
+  else if(state.kind!=='word' && state.img && !state.img.uploaded && remote && auth && !markFileFor(state.img))
+    m.push(T('файла на марката наново (не е качен на сървъра)','the mark file again (it was not uploaded)'));
  }
  if(n===4 && !state.terms.length)
    m.push(T('поне една стока или услуга','at least one good or service'));
@@ -3250,24 +3287,13 @@ function handleImg(file){
                  :('The file is over '+mb+' MB. Reduce it and upload again.'));return}
  say('');
  if(file.type!=='image/jpeg' && file.type!=='image/png'){ uploadOtherFile(file); return }
- const r=new FileReader();
- r.onload=()=>{
-  const im=new Image();
-  im.onload=()=>{
-   const max=440, sc=Math.min(1,max/Math.max(im.width,im.height));
-   const c=document.createElement('canvas');
-   c.width=Math.max(1,Math.round(im.width*sc)); c.height=Math.max(1,Math.round(im.height*sc));
-   const x=c.getContext('2d'); x.fillStyle='#fff'; x.fillRect(0,0,c.width,c.height);
-   x.drawImage(im,0,0,c.width,c.height);
-   let url=''; try{url=c.toDataURL('image/jpeg',0.85)}catch(e){url=''}
-   state.img={name:file.name,size:file.size,type:'image/jpeg',w:im.width,h:im.height,url:url};
+ markPreview(file).then(p=>{
+   markFile=file;
+   state.img={name:file.name,size:file.size,type:file.type,w:p.w,h:p.h,url:p.url};
    save(); render(); syncMarkImage();
-  };
-  im.onerror=()=>say(lang==='bg'?'Файлът не може да бъде прочетен като изображение.':'The file could not be read as an image.');
-  im.src=r.result;
- };
- r.onerror=()=>say(lang==='bg'?'Файлът не може да бъде прочетен.':'The file could not be read.');
- r.readAsDataURL(file);
+ }).catch(e=>say(e&&e.message==='image'
+   ?(lang==='bg'?'Файлът не може да бъде прочетен като изображение.':'The file could not be read as an image.')
+   :(lang==='bg'?'Файлът не може да бъде прочетен.':'The file could not be read.')));
 }
 
 /* Мадридската регистрация стъпва на базова марка, а таксата на СОИС зависи
@@ -4182,7 +4208,8 @@ function payErrText(code){
   over_limit:  bg?'Сумата надхвърля 4000 € — максимума за едно плащане с карта. Пишете ни на office@scaleyourmark.com за плащане по банков път.':'The amount exceeds €4,000, the maximum for one card payment. Email office@scaleyourmark.com to pay by bank transfer.',
   not_configured: bg?'Плащането с карта още не е включено. Опитайте по-късно.':'Card payment is not switched on yet. Please try again later.',
   auth:        bg?'Влезте отново в профила си и опитайте пак.':'Please sign in again and retry.',
-  gateway:     bg?'Банката не прие заявката за плащане. Опитайте отново след малко.':'The bank did not accept the payment request. Please try again shortly.'
+  gateway:     bg?'Банката не прие заявката за плащане. Опитайте отново след малко.':'The bank did not accept the payment request. Please try again shortly.',
+  image:       bg?'Изображението на марката още не е качено на сървъра. Проверете връзката или го изберете отново в стъпка 3 и опитайте пак.':'The mark image has not reached the server yet. Check your connection, or choose it again in step 3, and retry.'
  })[code] || (bg?'Плащането не можа да започне. Опитайте отново.':'The payment could not be started. Please try again.');
 }
 
@@ -4217,6 +4244,11 @@ async function startPay(){
  payBusy=true; payMsg=null; render();
  try{
   const id=await ensureMatter(); if(!id) throw new Error('matter');
+  /* Изображението трябва да е при адвоката, преди да се плати. */
+  if(state.img && state.kind!=='word' && !state.img.uploaded){
+   await syncMarkImage();
+   if(!state.img.uploaded) throw new Error('image');
+  }
   if(draftTimer){clearTimeout(draftTimer); draftTimer=null}
   if(await pushDraft()===false) throw new Error('draft');   // сървърът смята от записаното
   const {data,error}=await sb.functions.invoke('dsk-pay',{body:{action:'start',matter_id:id,lang:lang}});
