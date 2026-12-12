@@ -2338,9 +2338,18 @@ async function handover(){
     matter_id:id, nice_class:t.c, term_text:t.t,
     source: t.src==='hdb' ? 'hdb' : 'free',
     hdb_id:  t.src==='hdb' ? String(t.id).replace(/^hdb:/,'') : null,
-    language:'bg', position:k
+    /* Езикът, на който е избран терминът — дотук всичко се пишеше като „bg“,
+       включително английските термини от английската версия. */
+    language: t.lang==='en' ? 'en' : 'bg', position:k
   }));
-  if(rows.length){ const r=await sb.from('matter_terms').insert(rows); if(r.error) throw r.error }
+  if(rows.length){
+   let r=await sb.from('matter_terms').insert(rows);
+   /* Ако колоната в базата приема само „bg“, предаването не бива да пада
+      заради това — термините се записват, а езикът остава в step_state. */
+   if(r.error && rows.some(x=>x.language!=='bg') && /language|check|enum|invalid input/i.test(r.error.message||''))
+     r=await sb.from('matter_terms').insert(rows.map(x=>Object.assign({}, x, {language:'bg'})));
+   if(r.error) throw r.error;
+  }
 
   const a = state.applicant;
   await sb.from('applicants').delete().eq('matter_id', id);
@@ -6703,7 +6712,7 @@ function suggFromComplete(q,c){
 /* Всички съвпадения, не само първите 50: останалите страници се теглят
    едновременно и се добавят към списъка, щом пристигнат. */
 async function suggLoadRest(q,cls,first,total){
- const per=SUGG_LIMIT, pages=Math.min(Math.ceil(total/per), SUGG_MAXPAGES);
+ const per=SUGG_LIMIT, pages=Math.min(Math.ceil(total/per), SUGG_MAXPAGES), reqLang=lang;
  if(pages<=1) return;
  const my=++suggLoadSeq, parts=[first];
  const isCur=()=>my===suggLoadSeq && (suggQ||'').trim()===q && suggCls===cls;
@@ -6713,7 +6722,7 @@ async function suggLoadRest(q,cls,first,total){
    try{
      const {data,error}=await sb.functions.invoke('hdb-suggest',{body:{q:q,lang:lang,niceClass:cls||null,limit:per,page:pg}});
      if(error||!data||data.error) return;
-     parts[pg]=data.rows||[];
+     parts[pg]=(data.rows||[]).map(r=>Object.assign({}, r, {l:reqLang}));
      if(isCur()){ suggRows=merged(); suggLastRows=suggRows; paintSugg(); }
    }catch(e){}
  }));
@@ -6759,9 +6768,10 @@ async function runSugg(){
 
  const asked=q+'|'+suggCls;
  try{
-  const askedCls=suggCls;
+  const askedCls=suggCls, askedLang=lang;
   const {data,error}=await sb.functions.invoke('hdb-suggest',
     {body:{q:q, lang:lang, niceClass:askedCls||null, limit:SUGG_LIMIT}});
+  if(data && Array.isArray(data.rows)) data.rows=data.rows.map(r=>Object.assign({}, r, {l:askedLang}));   // езикът на термина
   if(!error && data && !data.error){            // пазим отговора, дори ако клиентът вече е дописал
    const rr=data.rows||[]; suggRemember(q, askedCls, rr, data.total||rr.length);
   }
@@ -6820,7 +6830,7 @@ function paintSugg(){
  const shown=suggRows.slice(0,SUGG_SHOW);
  box.innerHTML = waiting + shown.map(r=>{
    const id='hdb:'+r.id, on=chosen.has(id);
-   return `<div class="trow" data-add="${esc(id)}" data-c="${r.c}" data-t="${esc(r.t)}" data-on="${on?1:0}">
+   return `<div class="trow" data-add="${esc(id)}" data-c="${r.c}" data-t="${esc(r.t)}" data-l="${esc(r.l||lang)}" data-on="${on?1:0}">
      <span class="chip">${lang==='bg'?'Кл.':'Cl.'} ${r.c}</span>
      <span>${esc(r.t)}</span>
      <span class="badge hdb">${on?(lang==='bg'?'ДОБАВЕН':'ADDED'):'HDB'}</span>
@@ -6841,7 +6851,7 @@ function paintSugg(){
  box.querySelectorAll('[data-add]').forEach(el=>el.onclick=()=>{
   const id=el.dataset.add, k=state.terms.findIndex(t=>String(t.id)===id);
   if(k>=0) state.terms.splice(k,1);
-  else state.terms.push({id:id, c:+el.dataset.c, t:el.dataset.t, src:'hdb'});
+  else state.terms.push({id:id, c:+el.dataset.c, t:el.dataset.t, src:'hdb', lang:el.dataset.l||lang});
   save();
   render();
  });
@@ -6875,7 +6885,7 @@ function addSpecLines(raw, fallbackClass){
   t = t.replace(/\s+/g,' ').replace(/[;,.]+$/,'').trim();
   if(!t) continue;
   if(state.terms.some(x=>x.c===c && x.t.toLowerCase()===t.toLowerCase())) continue;
-  state.terms.push({id:'own:'+c+':'+Date.now()+':'+added, c:c, t:t, src:'free'});
+  state.terms.push({id:'own:'+c+':'+Date.now()+':'+added, c:c, t:t, src:'free', lang:lang});
   added++;
  }
  return added;
