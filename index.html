@@ -796,6 +796,13 @@ body{overflow-wrap:break-word}
   .blogread{display:inline-block; padding:10px 0}
 }
 
+/* iPad в хоризонтално положение е над 860 px, но Safari пак увеличава
+   страницата при поле под 16 px. Решава видът на екрана, не ширината. */
+@media (pointer:coarse){
+  input[type=text],input[type=email],input[type=tel],input[type=password],input[type=date],
+  select,textarea{font-size:16px}
+}
+
 @media (max-width:640px){
   /* 11.5px главни букви се четат трудно на телефон. */
   .seclabel{font-size:12px; letter-spacing:.12em; padding:7px 14px}
