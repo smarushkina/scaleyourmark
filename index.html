@@ -3096,6 +3096,7 @@ function Services(){
 }
 
 function File_(){
+ if(state.paid_at && (state.status||'draft')==='draft' && state.step!==9) state.step=9;   // платена — само предаване
  const s=STEPS[state.step-1], pct=Math.round((state.step-1)/9*100);
  const done=Object.keys(state.done).length;
  if(!auth) return `${pageHead({bg:'Заявяване на марка',en:'Filing a trademark'},
@@ -5184,6 +5185,15 @@ function scrollToStep(){
 
 function goStep(n){
  n=Math.min(9,Math.max(1,n));
+ /* Платена заявка се заключва: сумата е сметната от тези данни, а
+    пълномощното е подписано за тях. Остава само предаването на стъпка 9. */
+ if(state.paid_at && (state.status||'draft')==='draft' && n<9){
+   state.step=9;
+   syncState={type:'err',text:lang==='bg'
+     ?'Плащането е получено и данните в заявката са заключени. Остава да я предадете на адвоката. Ако нещо трябва да се промени, пишете на office@scaleyourmark.com.'
+     :'Payment has been received and the application details are locked. All that remains is to hand it over to the lawyer. If anything needs changing, write to office@scaleyourmark.com.'};
+   saveLocal(); render(); scrollToStep(); return;
+ }
  /* Към плащането (стъпка 8) и нататък — само с електронно подписано пълномощно. */
  if(n>=8 && (state.status||'draft')==='draft' && !state.poa_signed_at){
    state.step=7;
