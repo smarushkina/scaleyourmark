@@ -1380,6 +1380,7 @@ normaliseTerms();
 /* Стара чернова може да носи „комбинирана" марка при маршрут към EUIPO,
    където такъв вид няма. Привежда се към фигуративна още при зареждането. */
 if(state.route==='eutm' && state.kind==='comb') state.kind='fig';
+if(state.route!=='eutm' && state.priority.claim==='seniority') state.priority.claim='none';
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 function save(){poaCheckFresh(); saveLocal(); queueDraft();}
@@ -3569,7 +3570,8 @@ function body(k){
            {bg:'Същата марка, същите стоки, подадена другаде преди по-малко от 6 месеца.',
             en:'Same mark, same goods, filed elsewhere less than 6 months ago.'}],
    ['seniority',{bg:'Сеньорност (само марка на ЕС)',en:'Seniority (EUTM only)'},
-           {bg:'Запазва датите на по-ранни национални марки.',en:'Preserves the dates of earlier national marks.'}]];
+           {bg:'Запазва датите на по-ранни национални марки.',en:'Preserves the dates of earlier national marks.'}]]
+   .filter(o=>o[0]!=='seniority' || state.route==='eutm');   // сеньорност има само при марка на ЕС
   return `<div class="opts">${opts.map(([id,t,s])=>
    `<button class="opt" data-prio="${id}" data-on="${p.claim===id?1:0}"><span class="tick"></span>
      <span><span class="ot">${esc(L(t))}</span><span class="os">${esc(L(s))}</span></span><span></span></button>`).join('')}</div>
@@ -6498,6 +6500,8 @@ function wire(){
  app.querySelectorAll('[data-route]').forEach(el=>el.onclick=()=>{state.route=el.dataset.route;
    // при марка на ЕС „комбинирана“ не съществува — знакът минава към фигуративна
    if(state.route==='eutm' && state.kind==='comb') state.kind='fig';
+   // сеньорност има само при марка на ЕС — при друг маршрут претенцията отпада
+   if(state.route!=='eutm' && state.priority && state.priority.claim==='seniority'){ state.priority.claim='none'; state.priority.number=''; state.priority.country='' }
    save();render()});
  const mdc=app.querySelector('#mdc');
  if(mdc) mdc.oninput=e=>{state.madridCountries=e.target.value;save()};
