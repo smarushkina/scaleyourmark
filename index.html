@@ -1561,7 +1561,9 @@ async function initAuth(){
   auth = loadAuth();
  } else {
   offline=true; auth=null;
-  offlineTimer=setTimeout(retryOnline, 10000);
+  /* Без библиотеката (блокиран CDN) опитът наново е презареждане — то се
+     прави само с бутона, иначе страницата би се презареждала безкрай. */
+  if(sb) offlineTimer=setTimeout(retryOnline, 10000);
  }
  initAuthTail();
 }
