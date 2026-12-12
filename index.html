@@ -2837,9 +2837,12 @@ function render(){if((page==='office'||page==='dossier')&&!isAdmin())page='acct'
  if(page==='office'&&remote&&auth&&isAdmin()&&!acqAsked){loadAcq()}
  if(page==='office'&&remote&&auth&&isAdmin()&&!clientsAsked){loadClients()}
  const key=page+'|'+state.step+'|'+guideStep+'|'+newsId;
- const sb=app.querySelector('.stepbody'), sh=app.querySelector('#poasheet');
- const keep={same:(key===renderKey), body:sb?sb.scrollTop:0, sheet:sh?sh.scrollTop:0, win:window.scrollY};
+ const sb=app.querySelector('.stepbody'), sh=app.querySelector('#poasheet'), sg=app.querySelector('#sugg');
+ const keep={same:(key===renderKey), body:sb?sb.scrollTop:0, sheet:sh?sh.scrollTop:0, sugg:sg?sg.scrollTop:0, win:window.scrollY};
  chrome();app.innerHTML=({why:Why,services:Services,news:News,file:File_,guides:Guides,price:Price,about:About,mark:Mark,contact:Contact,acct:Acct,office:Office,dossier:Dossier,terms:Terms,privacy:Privacy,cookies:Cookies}[page]||Why)();wire();heroWire();whyWire();ptblLabels();
+ /* Списъкът с предложения в стъпка 4 остава там, докъдето е превъртян —
+    иначе след всяко избрано име скачаше в началото (при 50–1000 реда). */
+ if(keep.same && keep.sugg){ const g=app.querySelector('#sugg'); if(g) g.scrollTop=keep.sugg }
  renderKey=key;
  syncRoute();
  /* нова страница, меню или стъпка — винаги от началото, отгоре надолу */
