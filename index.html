@@ -1871,7 +1871,7 @@ function markTextDb(){
 
 function stepStateDb(){
  const o = {};
- for(const k in state){ if(k!=='img') o[k]=state[k]; }
+ for(const k in state){ if(k!=='img' && k!=='sync_base') o[k]=state[k]; }
  o.img = state.img ? {name:state.img.name, size:state.img.size, w:state.img.w, h:state.img.h,
           type:state.img.type||null, storage_key:state.img.storage_key||null} : null;
  return o;
@@ -1940,8 +1940,12 @@ async function pushDraft(){
    search_option: state.search || null,
    step_state: stepStateDb()
  };
- const {error} = await jwtRetry(()=>sb.from('matters').update(patch).eq('id', id));
+ /* Само чернова: стар раздел или друго устройство не бива да пише в преписка,
+    която вече е предадена. Нула обновени реда = преписката е предадена другаде. */
+ const {data:upd, error} = await jwtRetry(()=>sb.from('matters').update(patch).eq('id', id).eq('status','draft').select('id'));
  if(error){ syncErr(error); render(); return false }
+ if(Array.isArray(upd) && !upd.length){ await syncFromServer(true); render(); return false }
+ state.sync_base = syncHash(patch.step_state); saveLocal();
  /* Чисти само грешка от записа. Съобщение „попълнете…“ или „преди плащането…“
     стоеше по-малко от секунда — следващият запис на черновата го махаше. */
  if(syncState && syncState.sync){ syncState=null; render(); }
@@ -1970,12 +1974,82 @@ async function restoreDraft(){
        st.priority =Object.assign({}, BLANK.priority,  st.priority ||{});
        st.matter_id=d.id; st.ref=d.ref; st.status='draft';
        await hydrateImg(st);
-       state=st; normaliseTerms(); matterOk=true;
+       state=st; normaliseTerms(); matterOk=true; state.sync_base=syncHash(d.step_state);
      }
    }catch(e){}
+ } else if(state.matter_id){
+   /* В този браузър има чернова — но може друго устройство да е продължило
+      по нея. Проверяваме сървъра, преди да покажем (и после запишем) старото. */
+   try{ await syncFromServer(false) }catch(e){}
  }
  state.owner=auth.id; saveLocal();
 }
+
+/* ——— Една заявка, няколко устройства ————————————————————————————————
+   Черновата се пише от всяко устройство, на което е отворена. Без проверка
+   лаптоп със стара чернова презаписваше на сървъра работата от телефона.
+   sync_base = отпечатъкът на step_state, както това устройство последно го е
+   видяло на сървъра. Ако сървърът носи друг отпечатък, някой друг е писал —
+   зареждаме неговата версия, вместо да я презапишем.                       */
+function syncCanon(v){
+ if(v===null || v===undefined || typeof v!=='object') return JSON.stringify(v===undefined?null:v);
+ if(Array.isArray(v)) return '['+v.map(syncCanon).join(',')+']';
+ return '{'+Object.keys(v).filter(k=>v[k]!==undefined && typeof v[k]!=='function').sort()
+   .map(k=>JSON.stringify(k)+':'+syncCanon(v[k])).join(',')+'}';
+}
+function syncHash(o){
+ const t=syncCanon(o); let h1=0xdeadbeef, h2=0x41c6ce57;
+ for(let i=0;i<t.length;i++){ const c=t.charCodeAt(i); h1=Math.imul(h1^c,2654435761); h2=Math.imul(h2^c,1597334677) }
+ h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+ h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+ return (4294967296*(2097151&h2)+(h1>>>0)).toString(36);
+}
+let syncChecking=false;
+async function syncFromServer(force){
+ if(!(remote && sb && auth) || !state.matter_id || syncChecking) return false;
+ if(draftTimer && !force) return false;       // тук се пише в момента — това устройство е по-новото
+ syncChecking=true;
+ try{
+  const {data,error}=await jwtRetry(()=>sb.from('matters').select('id,ref,status,step_state').eq('id',state.matter_id).maybeSingle());
+  if(error || !data) return false;
+  if(draftTimer && !force) return false;
+  const B=lang==='bg';
+  if(data.status!=='draft'){
+   if((state.status||'draft')!=='draft') return false;
+   state.status=data.status; state.ref=data.ref||state.ref; saveLocal();
+   syncState={type:'ok', text:B?'Тази заявка вече е предадена на адвоката — от друго устройство или раздел. Можете да я следите в „Профил“.'
+                              :'This application has already been handed over — from another device or tab. You can follow it under “Account”.'};
+   return true;
+  }
+  if(!data.step_state) return false;
+  const srv=syncHash(data.step_state);
+  if(srv===state.sync_base) return false;      // никой друг не е писал
+  if(srv===syncHash(stepStateDb())){ state.sync_base=srv; saveLocal(); return false }
+  /* Чернова отпреди тази проверка (няма отпечатък): по-напредналата печели. */
+  if(!state.sync_base && (state.step||1) > ((data.step_state&&data.step_state.step)||1)) return false;
+  const st=JSON.parse(JSON.stringify(BLANK));
+  Object.assign(st, data.step_state);
+  st.applicant=Object.assign({}, BLANK.applicant, st.applicant||{});
+  st.priority =Object.assign({}, BLANK.priority,  st.priority ||{});
+  st.matter_id=data.id; st.ref=data.ref; st.status='draft'; st.owner=auth.id;
+  await hydrateImg(st);
+  state=st; normaliseTerms(); matterOk=true; state.sync_base=srv; saveLocal();
+  poaMsg=null; payMsg=null;
+  syncState={type:'ok', text:B?'Заредихме последната версия на заявката — тя е продължена от друго устройство или раздел.'
+                             :'We loaded the latest version of the application — it was continued on another device or tab.'};
+  return true;
+ }catch(e){ return false }
+ finally{ syncChecking=false }
+}
+/* Връщане към раздела (телефонът е бил в джоба, лаптопът — на заден план). */
+function syncOnReturn(){
+ if(document.visibilityState && document.visibilityState!=='visible') return;
+ if(page!=='file' && page!=='acct') return;
+ syncFromServer(false).then(ch=>{ if(ch) render() });
+}
+document.addEventListener('visibilitychange', syncOnReturn);
+window.addEventListener('pageshow', e=>{ if(e.persisted) syncOnReturn() });
+{ let ft=0; window.addEventListener('focus', ()=>{ clearTimeout(ft); ft=setTimeout(syncOnReturn, 250) }) }
 
 function queueDraft(){
  if(!remote) return;
@@ -2137,6 +2211,7 @@ async function handover(){
   const id = await ensureMatter(); if(!id) throw new Error(lang==='bg'?'няма преписка':'no matter');
   if(draftTimer){clearTimeout(draftTimer); draftTimer=null}
   await pushDraft();
+  if(state.status!=='draft'){ mattersAsked=false; matters=null; go('acct'); return }   // предадена от друго устройство
 
   await sb.from('matter_terms').delete().eq('matter_id', id);
   // само термин от истинската Хармонизирана база се записва като 'hdb';
