@@ -1903,6 +1903,25 @@ function authGate(){
 const MARK_KIND = {word:'word', fig:'figurative', comb:'combined', other:'other'};
 const EEA = ['BG','DE','AT','BE','HR','CY','CZ','DK','EE','FI','FR','GR','HU','IE','IT',
              'LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO'];
+/* Всички държави, не четири: дотук гръцко, румънско или британско дружество
+   не можеше да посочи държавата си, а проверката „извън ЕИП“ лъжеше.
+   Имената идват от браузъра на езика на страницата (Intl.DisplayNames). */
+const COUNTRY_CODES=('AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ '
+ +'CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR '
+ +'GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP '
+ +'KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS '
+ +'MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS '
+ +'RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TG TH TJ TK TL TM TN TO TR TT TV TW TZ '
+ +'UA UG US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW').split(' ');
+const countryCache={};
+function countryOptions(){
+ if(countryCache[lang]) return countryCache[lang].slice();
+ let dn=null; try{ dn=new Intl.DisplayNames([lang==='bg'?'bg':'en'],{type:'region'}) }catch(e){}
+ const name=c=>{ try{ return (dn&&dn.of(c))||c }catch(e){ return c } };
+ const list=COUNTRY_CODES.map(c=>[c, name(c)]).sort((x,y)=>x[1].localeCompare(y[1], lang==='bg'?'bg':'en'));
+ const out=list.filter(x=>x[0]==='BG').concat(list.filter(x=>x[0]!=='BG'));
+ countryCache[lang]=out; return out.slice();
+}
 
 let draftTimer = null;
 let syncState = null;        // {type:'ok'|'err'|'busy', text}
@@ -3510,8 +3529,11 @@ function body(k){
   const needsId = legal || state.route==='bg_nat';
   const kinds=[['legal',{bg:'Юридическо лице',en:'Legal person'}],
                ['natural',{bg:'Физическо лице',en:'Natural person'}]];
-  const countries=[['BG','България'],['DE','Deutschland'],['AE','United Arab Emirates'],['US','United States']];
-  const outside = EEA.indexOf(a.country)<0;
+  const countries=countryOptions();
+  if(a.country && !countries.some(c=>c[0]===a.country)) countries.unshift([a.country, a.country]);
+  /* Представител пред EUIPO е задължителен за заявител извън ЕИП (чл. 119–120
+     EUTMR). Предупреждението се отнася само за марка на ЕС. */
+  const outside = state.route==='eutm' && EEA.indexOf(a.country)<0;
   return `
   <div class="opts two" style="margin-bottom:12px">${kinds.map(([id,t])=>
     `<button class="opt" data-akind="${id}" data-on="${a.kind===id?1:0}"><span class="tick"></span>
@@ -3528,7 +3550,7 @@ function body(k){
        :'Full name of the person who represents the company. It will appear in the power of attorney.'}</div></div>`:''}
    <div class="field"><label for="aa">${lang==='bg'?'Адрес за кореспонденция':'Address for service'}${req(!(a.addr||'').trim())}</label>
     <input type="text" id="aa" class="${(a.addr||'').trim()?'':'needfix'}" value="${esc(a.addr)}" placeholder="${lang==='bg'?'гр. София, ул. …':'Sofia, …'}"></div>
-   <div class="field"><label for="ac">${lang==='bg'?'Държава на седалището':'Country of seat'}</label>
+   <div class="field"><label for="ac">${legal?(lang==='bg'?'Държава на седалището':'Country of seat'):(lang==='bg'?'Държава на постоянния адрес':'Country of residence')}</label>
     <select id="ac">${countries.map(([c,n])=>`<option value="${c}" ${a.country===c?'selected':''}>${n}</option>`).join('')}</select></div>
   </div>
   ${legal&&!(a.id||'').trim()?`<p class="quiet" style="margin:0 0 8px">${lang==='bg'
