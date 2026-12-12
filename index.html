@@ -1891,7 +1891,7 @@ async function jwtRetry(fn){
  return r;
 }
 function syncErr(e){
- syncState = {type:'err', text: isJwtSkew(e)
+ syncState = {type:'err', sync:true, text: isJwtSkew(e)
    ? (lang==='bg'?'Временен проблем със сървъра на базата данни. Данните Ви са запазени в браузъра — опитайте отново след няколко минути.'
                  :'Temporary problem with the database server. Your data is saved in this browser — please try again in a few minutes.')
    : (lang==='bg'?'Черновата не се записа на сървъра: ':'The draft was not saved on the server: ') + ((e && e.message) || e)};
@@ -1942,7 +1942,9 @@ async function pushDraft(){
  };
  const {error} = await jwtRetry(()=>sb.from('matters').update(patch).eq('id', id));
  if(error){ syncErr(error); render(); return false }
- if(syncState){ syncState=null; render(); }
+ /* Чисти само грешка от записа. Съобщение „попълнете…“ или „преди плащането…“
+    стоеше по-малко от секунда — следващият запис на черновата го махаше. */
+ if(syncState && syncState.sync){ syncState=null; render(); }
  return true;
 }
 
@@ -2105,23 +2107,18 @@ function stepBlockers(n){
  return m;
 }
 
-function handoverBlockers(){
+/* skipPaid: същата проверка преди плащането — всичко освен самото плащане.
+   Иначе клиентът плащаше и чак тогава научаваше, че липсва ЕИК или адрес. */
+function handoverBlockers(skipPaid){
  const m=[];
  /* Преди предаване се проверяват и всички предишни стъпки — иначе чернова,
     започната преди тази проверка, можеше да стигне до края с празни полета. */
+ /* Стъпки 3, 4, 5 и 7 вече покриват термин, заявител, подписващ, декларация,
+    подписано пълномощно и изписване — отделните проверки тук ги повтаряха
+    и съобщението изброяваше едно и също два пъти. */
  for(let n=1;n<=7;n++) stepBlockers(n).forEach(x=>m.push(x+(lang==='bg'?' (стъпка ':' (step ')+n+')'));
- if(!state.terms.length) m.push(lang==='bg'?'поне един термин в стъпка 4':'at least one term in step 4');
- if(!state.applicant || !(state.applicant.name||'').trim())
-   m.push(lang==='bg'?'заявител в стъпка 5':'an applicant in step 5');
- if(!(sigNameEff()||state.signatory||'').trim())
-   m.push(lang==='bg'?'име на подписващия в стъпка 7':'the signatory in step 7');
- if(!state.declared) m.push(lang==='bg'?'декларацията в стъпка 7':'the declaration in step 7');
- if(!state.tos_accepted_at) m.push(lang==='bg'?'приемане на Общите условия в стъпка 8':'acceptance of the Terms and Conditions in step 8');
- if(!state.paid_at) m.push(lang==='bg'?'потвърдено плащане в стъпка 8':'a confirmed payment in step 8');
- if(!state.poa_signed_at)
-   m.push(lang==='bg'?'подписано пълномощно в стъпка 7':'the signed power of attorney in step 7');
- if((state.kind==='word'||state.kind==='comb') && !(state.mark||'').trim())
-   m.push(lang==='bg'?'изписване на марката в стъпка 3':'the wording of the mark in step 3');
+ if(!state.tos_accepted_at) m.push(lang==='bg'?'приемане на Общите условия (стъпка 8)':'acceptance of the Terms and Conditions (step 8)');
+ if(!skipPaid && !state.paid_at) m.push(lang==='bg'?'потвърдено плащане (стъпка 8)':'a confirmed payment (step 8)');
  return m;
 }
 
@@ -4125,6 +4122,14 @@ async function startPay(){
   payMsg={type:'err',text:lang==='bg'?'За плащане трябва да сте влезли в профила си.':'You need to be signed in to pay.'};
   render(); return;
  }
+ /* Плаща се само за пълна заявка. Лентата със стъпките позволява скок напред,
+    затова тук се проверяват отново всички стъпки — като при предаването. */
+ const miss=handoverBlockers(true);
+ if(miss.length){
+  const jump=stepGaps().map(g=>g[0]); if(!state.poa_signed_at && jump.indexOf(7)<0) jump.push(7);
+  syncState={type:'err', jump:jump, text:(lang==='bg'?'Преди плащането попълнете: ':'Before paying, please complete: ')+miss.join(', ')+'.'};
+  render(); return;
+ }
  payBusy=true; payMsg=null; render();
  try{
   const id=await ensureMatter(); if(!id) throw new Error('matter');
@@ -5190,6 +5195,13 @@ async function poaSendCode(){
  if(!sigNameEff()){ poaMsg={type:'err',text:(lang==='bg'?'Попълнете ':'Please complete ')+sigMissingText()+'.'}; render(); return }
  if(!state.sigPng){ poaMsg={type:'err',text:lang==='bg'?'Положете подпис в полето.':'Draw your signature in the box.'}; render(); return }
  if(!state.declared){ poaMsg={type:'err',text:lang==='bg'?'Отбележете декларацията.':'Tick the declaration.'}; render(); return }
+ /* Пълномощното се подписва само върху пълна заявка: празна стъпка 2 или 5
+    иначе стигаше до плащането и се откриваше чак при предаването. */
+ const gaps=stepGaps();
+ if(gaps.length){ poaMsg={type:'err',text:(lang==='bg'
+   ?'Преди подписа попълнете липсващото в '+(gaps.length>1?'стъпки ':'стъпка ')+gaps.map(g=>g[0]).join(', ')+' — бутоните са над пълномощното.'
+   :'Before signing, complete what is missing in step'+(gaps.length>1?'s ':' ')+gaps.map(g=>g[0]).join(', ')+' — the buttons are above the power of attorney.')};
+   render(); return }
  if(!remote || !sb || !auth){ poaMsg={type:'err',text:lang==='bg'
    ?'Подписването изисква влизане в профил — там отива и преписката.'
    :'Signing requires an account — that is where the matter is kept.'}; render(); return }
