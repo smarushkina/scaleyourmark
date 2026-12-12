@@ -2141,7 +2141,8 @@ function queueDraft(){
 /* PDF, MP3 и MP4 не минават през платното и са твърде големи за
    localStorage. Затова тръгват към хранилището веднага, а в черновата
    остава само описанието им.                                            */
-async function uploadOtherFile(file){
+async function uploadOtherFile(file, ftype){
+ ftype = ftype || file.type;
  const box=app.querySelector('#imgerr');
  const say=t=>{if(box)box.textContent=t};
  if(!remote || !sb || !auth){
@@ -2153,16 +2154,16 @@ async function uploadOtherFile(file){
   const buf=await file.arrayBuffer();
   const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',buf))]
                .map(b=>b.toString(16).padStart(2,'0')).join('');
-  const key=id+'/mark-'+hash.slice(0,12)+'.'+(FILE_EXT[file.type]||'bin');
-  const up=await sb.storage.from('matter-files').upload(key,file,{contentType:file.type,upsert:true});
+  const key=id+'/mark-'+hash.slice(0,12)+'.'+(FILE_EXT[ftype]||'bin');
+  const up=await sb.storage.from('matter-files').upload(key,file,{contentType:ftype,upsert:true});
   if(up.error) throw up.error;
   const {error}=await sb.from('documents').upsert({
     matter_id:id, kind:'mark_image', storage_key:key,
-    filename:file.name||('mark.'+(FILE_EXT[file.type]||'bin')), mime_type:file.type,
+    filename:file.name||('mark.'+(FILE_EXT[ftype]||'bin')), mime_type:ftype,
     byte_size:file.size, sha256:hash, privileged:false, uploaded_by:auth.id
   },{onConflict:'matter_id,sha256'});
   if(error) throw error;
-  state.img={name:file.name,size:file.size,type:file.type,url:null,storage_key:key,uploaded:true};
+  state.img={name:file.name,size:file.size,type:ftype,url:null,storage_key:key,uploaded:true};
   save(); render(); dropOtherMarkImages(id,key);
  }catch(e){
   say((lang==='bg'?'Файлът не можа да се качи: ':'The file could not be uploaded: ')+((e&&e.message)||e));
@@ -2180,7 +2181,7 @@ async function uploadMarkImage(id){
  if(!orig) throw new Error(lang==='bg'?'оригиналният файл на марката не е наличен — изберете го отново в стъпка 3'
                                       :'the original mark file is not available — choose it again in step 3');
  const blob = orig;
- const type = orig.type==='image/png' ? 'image/png' : 'image/jpeg';
+ const type = (state.img.type||orig.type)==='image/png' ? 'image/png' : 'image/jpeg';
  const buf  = await blob.arrayBuffer();
  const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))]
                 .map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -3362,24 +3363,36 @@ function uploader(){
  </div>`;
 }
 
+/* Някои телефони и браузъри обявяват MP3 като audio/mp3 (или изобщо без тип),
+   JPEG — като image/jpg. Типът се изравнява по името, преди да се провери. */
+const TYPE_ALIAS={'audio/mp3':'audio/mpeg','audio/x-mp3':'audio/mpeg','audio/mpeg3':'audio/mpeg','audio/x-mpeg':'audio/mpeg',
+                  'image/jpg':'image/jpeg','image/pjpeg':'image/jpeg'};
+const TYPE_BY_EXT={jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',pdf:'application/pdf',mp3:'audio/mpeg',mp4:'video/mp4'};
+function fileTypeOf(file){
+ const ext=String(file.name||'').split('.').pop().toLowerCase();
+ const t=TYPE_ALIAS[file.type]||file.type||'';
+ if(!t || t==='application/octet-stream') return TYPE_BY_EXT[ext]||t;
+ return t;
+}
 function handleImg(file){
  const box=app.querySelector('#imgerr');
  const say=t=>{if(box)box.textContent=t};
  if(!file)return;
  const ok=fileAllowed();
- if(ok.indexOf(file.type)<0){
+ const ftype=fileTypeOf(file);
+ if(ok.indexOf(ftype)<0){
   say(lang==='bg'?('Този формат не се приема. Допустими са: '+ok.map(t=>FILE_TAG[t]||t.split('/')[1].toUpperCase()).join(', ')+'.')
                  :('That format is not accepted. Allowed: '+ok.map(t=>FILE_TAG[t]||t.split('/')[1].toUpperCase()).join(', ')+'.'));return}
- const cap=FILE_CAP[file.type]||1.5*1048576;
+ const cap=FILE_CAP[ftype]||1.5*1048576;
  if(file.size>cap){
   const mb=(cap/1048576).toFixed(cap%1048576?1:0).replace('.',lang==='bg'?',':'.');
   say(lang==='bg'?('Файлът е над '+mb+' MB. Намалете размера и качете отново.')
                  :('The file is over '+mb+' MB. Reduce it and upload again.'));return}
  say('');
- if(file.type!=='image/jpeg' && file.type!=='image/png'){ uploadOtherFile(file); return }
+ if(ftype!=='image/jpeg' && ftype!=='image/png'){ uploadOtherFile(file, ftype); return }
  markPreview(file).then(p=>{
    markFile=file;
-   state.img={name:file.name,size:file.size,type:file.type,w:p.w,h:p.h,url:p.url};
+   state.img={name:file.name,size:file.size,type:ftype,w:p.w,h:p.h,url:p.url};
    save(); render(); syncMarkImage();
  }).catch(e=>say(e&&e.message==='image'
    ?(lang==='bg'?'Файлът не може да бъде прочетен като изображение.':'The file could not be read as an image.')
