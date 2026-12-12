@@ -1487,6 +1487,8 @@ document.addEventListener('click',e=>{
 
 function isAdmin(){return !!(auth && auth.admin)}
 
+let authReadyOk=null;
+const authReady=new Promise(r=>{authReadyOk=r});   // initAuth е приключил: известно е дали има вход
 async function initAuth(){
  if(window.supabase && SB_URL){
   try{
@@ -1512,7 +1514,7 @@ async function initAuth(){
   sb.auth.onAuthStateChange((evt, session)=>{
    setTimeout(async ()=>{
     await adoptSession(session);
-    if(evt==='SIGNED_IN') await restoreDraft();
+    if(evt==='SIGNED_IN'){ await restoreDraft(); if(pendingPayId()){ resumePendingPay(); return } }
     if(evt==='PASSWORD_RECOVERY' && !otpActive){
      recovering=true; authTab='newpass';
      authMsg={type:'ok',text:lang==='bg'?'Изберете нова парола.':'Choose a new password.'};
@@ -1553,6 +1555,7 @@ async function initAuth(){
  }catch(e){}
 
  render();
+ authReadyOk();
 }
 
 async function adoptSession(session){
@@ -4165,6 +4168,11 @@ const DSK_RET=(()=>{ try{
   const v=new URLSearchParams(location.search||'').get('dsk');
   return v && /^[0-9a-f-]{36}$/i.test(v) ? v : null;
  }catch(e){} return null; })();
+/* Номерът от адреса се пази и в раздела: initAuth чисти адреса, а без вход
+   (банката е върнала клиента в друг браузър) проверката чака да влезе. */
+if(DSK_RET){ try{ sessionStorage.setItem('sym_dsk_ret', DSK_RET) }catch(e){} }
+function pendingPayId(){ try{ const v=sessionStorage.getItem('sym_dsk_ret'); return v && /^[0-9a-f-]{36}$/i.test(v) ? v : null }catch(e){ return null } }
+let payReturnBusy=false;
 
 function payErrText(code){
  const bg=lang==='bg';
@@ -4253,19 +4261,46 @@ async function checkPay(id){
  payBusy=false; render();
 }
 
-/* Връщане от страницата на банката: ?dsk=<преписка>. */
+/* Връщане от страницата на банката: ?dsk=<преписка>.
+   Дотук страницата чакаше влизането 10 секунди и после мълчеше. При бавна
+   мрежа или когато банката върне клиента в друг браузър (одобрение в
+   банковото приложение, плащане от браузъра на Facebook/Instagram) човекът
+   оставаше на началната страница, без дума за плащането. */
 async function runPayReturn(){
- if(!DSK_RET) return;
- for(let i=0;i<40 && (!remote || !sb || !auth); i++) await new Promise(r=>setTimeout(r,250));
- if(!remote || !sb || !auth) return;
- /* Друг раздел на сайта може да е подменил местната чернова — зареждаме
-    преписката от сървъра по номера от адреса (RLS пуска само собственика). */
- if(state.matter_id!==DSK_RET){
-  await resumeMatter(DSK_RET);
-  if(state.matter_id!==DSK_RET) return;    // чужда или вече предадена преписка
+ const id = DSK_RET || pendingPayId();
+ if(!id) return;
+ await Promise.race([authReady, new Promise(r=>setTimeout(r,30000))]);
+ await payReturnFor(id);
+}
+async function resumePendingPay(){ const id=pendingPayId(); if(id && auth && !payReturnBusy) await payReturnFor(id) }
+async function payReturnFor(id){
+ const bg=lang==='bg';
+ if(!remote || !sb){
+  page='file'; payMsg={type:'err',text:bg
+    ?'Върнахте се от банката, но в момента няма връзка с нашия сървър, за да проверим плащането. Презаредете страницата след малко — нищо не се губи.'
+    :'You are back from the bank, but we cannot reach our server to check the payment right now. Reload the page shortly — nothing is lost.'};
+  render(); return;
  }
- page='file'; state.step=8; render();
- await checkPay(DSK_RET);
+ if(!auth){
+  page='acct'; authTab='login';
+  authMsg={type:'ok',text:bg
+    ?'Върнахте се от страницата на банката. Влезте в профила, с който започнахте заявката — ще проверим плащането и ще я предадем на адвоката.'
+    :'You are back from the bank page. Sign in with the account you started the application with — we will check the payment and hand the application over.'};
+  render(); return;
+ }
+ if(payReturnBusy) return;
+ payReturnBusy=true;
+ try{
+  /* Друг раздел на сайта може да е подменил местната чернова — зареждаме
+     преписката от сървъра по номера от адреса (RLS пуска само собственика). */
+  if(state.matter_id!==id){
+   await resumeMatter(id);
+   if(state.matter_id!==id){ try{ sessionStorage.removeItem('sym_dsk_ret') }catch(e){} return }   // чужда или вече предадена преписка
+  }
+  page='file'; if(!state.paid_at) state.step=8; render();
+  await checkPay(id);
+  try{ sessionStorage.removeItem('sym_dsk_ret') }catch(e){}
+ } finally { payReturnBusy=false }
 }
 
 function payTermsBlock(){
