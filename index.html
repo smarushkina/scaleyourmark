@@ -1509,6 +1509,32 @@ function isAdmin(){return !!(auth && auth.admin)}
 
 let authReadyOk=null;
 const authReady=new Promise(r=>{authReadyOk=r});   // initAuth е приключил: известно е дали има вход
+/* Демонстрационният режим (профил само в браузъра) е за преглед извън сайта.
+   На scaleyourmark.com той не бива да се включва: при бавна мрежа или кратко
+   прекъсване клиентът „се регистрираше“ само в браузъра, паролата оставаше в
+   него в чист текст, а попълнените стъпки не стигаха до никого. */
+const DEMO_OK = !/(^|\.)scaleyourmark\.com$/i.test(location.hostname);
+/* Сглобяването на готовия HTML (build/prerender.mjs, jsdom) няма сървър — там
+   се рисува формата за вход, както я вижда нов посетител, без бележки. */
+const PRERENDER = /jsdom/i.test((navigator && navigator.userAgent) || '');
+let offline = false;          // сайтът на живо, но сървърът не отговаря
+let offlineTimer = null;
+async function healthOk(ms){
+ try{
+  const ctrl=new AbortController(); const t=setTimeout(()=>ctrl.abort(),ms);
+  const r=await fetch(SB_URL+'/auth/v1/health',{headers:{apikey:SB_KEY},signal:ctrl.signal,cache:'no-store'});
+  clearTimeout(t); return !!(r && r.ok);
+ }catch(e){ return false }
+}
+async function retryOnline(){
+ if(offlineTimer){ clearTimeout(offlineTimer); offlineTimer=null }
+ if(!sb){ location.reload(); return }               // библиотеката не се е заредила — нужно е презареждане
+ if(await healthOk(10000)){
+  remote=true; offline=false; authMsg=null;
+  await startRemote(); render();
+  if(pendingPayId()) resumePendingPay();
+ } else { offlineTimer=setTimeout(retryOnline, 10000); render() }
+}
 async function initAuth(){
  if(window.supabase && SB_URL){
   try{
@@ -1516,13 +1542,22 @@ async function initAuth(){
      db:{schema:'app'},
      auth:{persistSession:true, autoRefreshToken:true, detectSessionInUrl:true}
    });
-   const ctrl=new AbortController(); const t=setTimeout(()=>ctrl.abort(),6000);
-   const r=await fetch(SB_URL+'/auth/v1/health',{headers:{apikey:SB_KEY},signal:ctrl.signal});
-   clearTimeout(t);
-   remote = !!(r && r.ok);
+   remote = await healthOk(6000) || await healthOk(9000);   // втори опит при бавна мобилна мрежа
   }catch(e){ remote=false; }
  }
  if(remote){
+  await startRemote();
+ } else if(PRERENDER){
+  auth = null;
+ } else if(DEMO_OK){
+  auth = loadAuth();
+ } else {
+  offline=true; auth=null;
+  offlineTimer=setTimeout(retryOnline, 10000);
+ }
+ initAuthTail();
+}
+async function startRemote(){
   try{
    const {data}=await sb.auth.getSession();
    await adoptSession(data?data.session:null);
@@ -1543,10 +1578,8 @@ async function initAuth(){
     render();
    }, 0);
   });
- } else {
-  auth = loadAuth();
- }
-
+}
+function initAuthTail(){
  /* Връзката от писмото носи type=recovery. Supabase обработва адреса още при
     създаването на клиента, тоест събитието PASSWORD_RECOVERY може да се случи,
     преди да сме се абонирали за него — и тогава се губи. Затова четем и самия
@@ -1773,6 +1806,11 @@ async function doNewPass(f){
 }
 
 function authBox(){
+ if(offline) return `<div class="card pad stack" style="gap:12px;max-width:560px">
+   <div class="caution"><strong>${lang==='bg'?'Няма връзка със сървъра':'No connection to the server'}</strong><br>${lang==='bg'
+     ?'Входът и заявките минават през нашия сървър, а той в момента не отговаря — най-често заради слаба мобилна връзка. Опитваме отново на всеки 10 секунди. Нищо от попълненото не се губи.'
+     :'Sign-in and applications go through our server, which is not answering right now — usually because of a weak mobile connection. We retry every 10 seconds. Nothing you have entered is lost.'}</div>
+   <button class="btn btn-primary" id="retryconn" style="align-self:start">${lang==='bg'?'Опитайте сега':'Try now'}</button></div>`;
  const tabs=[['login',{bg:'Вход',en:'Sign in'}],
              ['register',{bg:'Регистрация',en:'Register'}],
              ['reset',{bg:'Забравена парола',en:'Forgot password'}]];
@@ -1831,7 +1869,7 @@ function authBox(){
  const head = authTab==='newpass' ? '' :
    `<div class="authtabs">${tabs.map(([id,t])=>
      `<button data-tab="${id}" ${authTab===id?'aria-current="page"':''}>${esc(L(t))}</button>`).join('')}</div>`;
- const note = remote ? '' :
+ const note = (remote || PRERENDER || !DEMO_OK) ? '' :
    `<p class="quiet" style="margin-top:4px">${lang==='bg'
      ?'Демонстрация: профилът се пази само в този браузър и изчезва при изчистване на данните. На публикувания сайт влизането минава през сървъра.'
      :'Demo: the account is kept in this browser only and disappears when site data is cleared. On the published site sign-in goes through the server.'}</p>`;
@@ -6344,6 +6382,7 @@ function wire(){
    const top=t.getBoundingClientRect().top+window.scrollY-(document.querySelector('header.top')?.offsetHeight||0)-12;
    window.scrollTo({top, behavior:'smooth'})});
  const so=app.querySelector('#signout'); if(so) so.onclick=()=>signOut();
+ const rc=app.querySelector('#retryconn'); if(rc) rc.onclick=()=>{ rc.disabled=true; rc.textContent=lang==='bg'?'Свързваме се…':'Connecting…'; retryOnline() };
  const dc=app.querySelector('#do_contact'); if(dc) dc.onclick=()=>doContact();
  const dn=app.querySelector('#do_nl'); if(dn) dn.onclick=()=>doNewsletter();
  const nli=app.querySelector('#nl'); if(nli) nli.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault(); doNewsletter()}};
