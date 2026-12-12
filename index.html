@@ -1345,7 +1345,7 @@ const BLANK = {route:'eutm',colour:false,step:1,mark:'',kind:'word',img:null,sea
   madridCountries:'',
   signatory:'',declared:false,terms:[],done:{},status:'draft',monitor:null,
   tos_accepted_at:null, tos_version:null, early_start:false, early_start_at:null,
-  sigName:'', sigCapacity:'', sigPng:null, poa_signed_at:null, poa_hash:null,
+  sigName:'', sigCapacity:'', sigPng:null, poa_signed_at:null, poa_hash:null, poa_fp:null,
   matter_id:null, ref:null, signed_at:null,
   paid_at:null, paid_pan:null, paid_amount:null,
   applicant:{kind:'legal',name:'',id:'',rep:'',addr:'',country:'BG'},
@@ -1362,7 +1362,7 @@ normaliseTerms();
 if(state.route==='eutm' && state.kind==='comb') state.kind='fig';
 function load(){try{return JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){return null}}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
-function save(){saveLocal(); queueDraft();}
+function save(){poaCheckFresh(); saveLocal(); queueDraft();}
 let page='why';   // сайтът се отваря със „Защо ScaleYourMark"
 
 function feeOf(route,n,colour){
@@ -5264,7 +5264,7 @@ async function poaSign(){
   }
   if(data&&data.error) throw new Error(data.error);
   state.poa_signed_at=data.signed_at; state.poa_hash=data.hash;
-  state.signed_at=data.signed_at;
+  state.signed_at=data.signed_at; state.poa_fp=poaFp();
   state.signatory=sigNameEff()+(isLegalApplicant()?', законен представител':'');
   saveLocal(); poaSetStage('idle');
   poaMsg={type:'ok',text:lang==='bg'?'Пълномощното е подписано и приложено към преписката.'
@@ -5536,6 +5536,24 @@ function poaFacts(){
   ref:state.ref||'',
   date:new Date().toLocaleDateString('bg-BG')
  };
+}
+
+/* Подписаното пълномощно важи само за данните, с които е подписано. Ако след
+   подписа клиентът смени марката, класовете, заявителя или подписващия,
+   подписът отпада и пълномощното се подписва наново — иначе до адвоката
+   стигаше пълномощно за ORBITA, а заявка за NOVA. */
+function poaFp(){ const f=poaFacts(); delete f.date; delete f.ref; return JSON.stringify(f) }
+function poaCheckFresh(){
+ if(!state.poa_signed_at || (state.status||'draft')!=='draft' || state.paid_at) return;
+ const fp=poaFp();
+ if(!state.poa_fp){ state.poa_fp=fp; return }      // подписано преди тази проверка
+ if(state.poa_fp===fp) return;
+ state.poa_signed_at=null; state.poa_hash=null; state.signed_at=null; state.poa_fp=null;
+ if(state.done) delete state.done[7];
+ poaSetStage('idle');
+ poaMsg={type:'err', text:lang==='bg'
+   ?'Данните в пълномощното се промениха след подписа. Прегледайте го и го подпишете отново — до адвоката трябва да стигне пълномощно за точно тази заявка.'
+   :'The details in the power of attorney changed after it was signed. Please review it and sign again — the lawyer needs a power of attorney for exactly this application.'};
 }
 
 function poaHtml(opts){
@@ -6314,7 +6332,7 @@ function wire(){
    window.open(u,'_blank','noopener'); setTimeout(()=>URL.revokeObjectURL(u),30000);
  };
  const prd=app.querySelector('#poaredo'); if(prd) prd.onclick=()=>{
-   state.poa_signed_at=null; state.poa_hash=null; poaSetStage('idle'); poaMsg=null; saveLocal(); render(); };
+   state.poa_signed_at=null; state.poa_hash=null; state.poa_fp=null; poaSetStage('idle'); poaMsg=null; saveLocal(); render(); };
  const sg=app.querySelector('#sg');if(sg)sg.oninput=e=>{state.signatory=e.target.value;save()};
  const din=app.querySelector('#imgin'), dz=app.querySelector('#drop');
  if(din){
