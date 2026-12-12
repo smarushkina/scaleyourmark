@@ -418,10 +418,27 @@ section.sec{padding-block:clamp(30px,4.4vw,52px)}
 .railstep .rq:hover{border-color:var(--gold-bright); color:var(--gold)}
 .raildone{color:var(--teal); font-weight:700; font-size:12px}
 @media (max-width:1000px){
-  .filegrid{grid-template-columns:1fr}
+  /* minmax(0,1fr), не 1fr: иначе най-широкото нещо в стъпката (таблицата с
+     цената, листът на пълномощното) разширяваше колоната и на телефон до
+     390 px страницата се плъзгаше встрани в стъпки 7 и 8. */
+  .filegrid{grid-template-columns:minmax(0,1fr)}
+  .stepcol,.rail,.stepcard{min-width:0}
   .rail{position:static}
   .railstep .rt{white-space:normal}
 }
+@media (max-width:600px){
+  .sheet{padding:16px 14px; font-size:14px; overflow-wrap:anywhere}
+  .sheet .sigline{width:auto; max-width:min(230px,100%)}
+  .stepcard .tbl th,.stepcard .tbl td{padding-left:8px; padding-right:8px}
+  #addfree{white-space:normal!important}
+}
+/* Плащане на телефон: колоната „Третиране“ избутваше сумата извън екрана.
+   Видът на всяка позиция личи и от името ѝ, а ДДС редът го казва изрично. */
+@media (max-width:480px){
+  .stepcard .tbl th:nth-child(2), .stepcard .tbl td:nth-child(2){display:none}
+}
+@media (max-width:360px){ .opt{gap:9px; padding:8px 10px} .opt .op{font-size:13px} }
+@media (max-width:300px){ .opt{grid-template-columns:auto minmax(0,1fr)} .opt .op{grid-column:2; justify-self:start} }
 
 /* wizard */
 .q-head{display:flex; justify-content:space-between; align-items:baseline; gap:14px; flex-wrap:wrap; margin-bottom:6px}
@@ -707,6 +724,9 @@ header.top.navtight .navacct span{position:absolute; width:1px; height:1px; over
   nav.main{width:min(360px, calc(100vw - 32px))}
 }
 @media (max-width:359.98px){ header.top{--logo:26px} .top-in{gap:6px} }
+/* Сгънат Galaxy Fold и подобни (до 300 px): логото, езикът и менюто не се
+   побираха — бутонът „Меню“ излизаше 9 px извън екрана. */
+@media (max-width:300px){ header.top{--logo:22px} header.top .wrap{padding-inline:12px} }
 @media (max-width:900px){
   .hero,.grid2,.fgrid{grid-template-columns:1fr}
   .grid3{grid-template-columns:1fr}
