@@ -172,6 +172,8 @@ async function vatFor(st: Record<string, any>): Promise<Vat> {
   };
   if (country === "BG") return { code: "bg", rate: 20, basis: "чл. 21, ал. 1 и ал. 2 ЗДДС", client };
   if (!EU.includes(country)) {
+    /* Дружествата извън ЕС посочват данъчния си номер като идентификатор (стъпка 5). */
+    if (legal && !client.vat_id) client.vat_id = client.id || null;
     return legal
       ? { code: "non_eu_b2b", rate: 0, basis: "чл. 21, ал. 2 ЗДДС — място на изпълнение извън ЕС", client }
       : { code: "non_eu_b2c", rate: 0, basis: "чл. 21, ал. 5, т. 2, б. „в“ ЗДДС — място на изпълнение извън ЕС", client };

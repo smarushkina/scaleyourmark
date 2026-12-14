@@ -2009,8 +2009,8 @@ function invoiceToHtml(vi){
  let cn=c; try{ cn=new Intl.DisplayNames([bg?'bg':'en'],{type:'region'}).of(c)||c }catch(e){}
  const inEU=EU27.indexOf(c)>=0;
  const parts=[(a.name||'').trim()||'—'];
- if((a.id||'').trim() && (legal || state.route==='bg_nat')) parts.push((legal?(c==='BG'?(bg?'ЕИК ':'UIC '):(bg?'рег. № ':'reg. no. ')):(bg?'ЕГН ':'PIN '))+a.id.trim());
- if(legal && (a.vat||'').trim()) parts.push((inEU?(bg?'ДДС № ':'VAT ID '):(bg?'данъчен № ':'tax ID '))+a.vat.trim());
+ if((a.id||'').trim() && (legal || state.route==='bg_nat')) parts.push((legal?(c==='BG'?(bg?'ЕИК ':'UIC '):inEU?(bg?'рег. № ':'reg. no. '):(bg?'данъчен № ':'tax ID ')):(bg?'ЕГН ':'PIN '))+a.id.trim());
+ if(legal && inEU && (a.vat||'').trim()) parts.push((bg?'ДДС № ':'VAT ID ')+a.vat.trim());
  parts.push(cn);
  let extra='';
  if(vi.code==='eu_unchecked' || vi.code==='eu_invalid'){
@@ -2041,17 +2041,18 @@ function vatFieldHtml(){
  const inEU=EU27.indexOf(c)>=0, vi=vatInfoOf(a);
  let field='', note='';
  if(legal){
+  /* Дружество извън ЕС: данъчният номер е самият идентификатор (полето по-горе). */
+  if(inEU){
   const lab = c==='BG' ? (bg?'ДДС номер (ако дружеството е регистрирано по ЗДДС)':'VAT number (if registered for VAT)')
-            : inEU     ? (bg?'ДДС номер (VAT ID)':'VAT identification number')
-                       : (bg?'Данъчен номер на дружеството (Tax ID)':'Company tax identification number');
-  const reqd = !inEU && !(a.vat||'').trim();
-  const ph = c==='BG' ? 'BG204512345' : inEU ? ((c==='GR'?'EL':c)+'123456789') : (bg?'данъчен номер в държавата на седалището':'tax number in the country of the seat');
-  field=`<div class="field" style="grid-column:1/-1"><label for="avat">${lab}${inEU?'':req(reqd)}</label>
+                       : (bg?'ДДС номер (VAT ID)':'VAT identification number');
+  const ph = c==='BG' ? 'BG204512345' : ((c==='GR'?'EL':c)+'123456789');
+  field=`<div class="field" style="grid-column:1/-1"><label for="avat">${lab}</label>
    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:stretch">
-    <input type="text" id="avat" class="${reqd?'needfix':''}" value="${esc(a.vat||'')}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false" style="flex:1 1 220px;min-width:0">
+    <input type="text" id="avat" value="${esc(a.vat||'')}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false" style="flex:1 1 220px;min-width:0">
     ${inEU&&c!=='BG'?`<button type="button" class="btn btn-ghost" id="avies" ${viesBusy?'disabled':''} style="padding:8px 14px;font-size:13.5px">${
       viesBusy?(bg?'Проверяваме…':'Checking…'):(bg?'Проверка във VIES':'Check in VIES')}</button>`:''}
    </div></div>`;
+  }
  }
  const ok=(t)=>`<div class="helpbar" style="margin:0 0 10px"><span class="ht">${t}</span></div>`;
  const warn=(t)=>`<div class="caution" style="margin:0 0 10px">${t}</div>`;
@@ -2078,8 +2079,8 @@ function vatFieldHtml(){
     :'An EU company without a valid VAT number is treated as a non-taxable person — 20% VAT is charged. With a valid number no VAT is charged.'}</p>`;
  } else if(vi.code==='non_eu_b2b'){
   note=`<p class="quiet" style="margin:0 0 10px;font-size:13px">${bg
-    ?'Дружество извън ЕС: ДДС не се начислява — мястото на изпълнение на услугата е извън ЕС (чл. 21, ал. 2 ЗДДС). Данъчният номер доказва, че дружеството е данъчно задължено лице, и се вписва във фактурата.'
-    :'Company outside the EU: no VAT is charged — the service is supplied outside the EU. The tax number shows that the company is a business and appears on the invoice.'}</p>`;
+    ?'Дружество извън ЕС: ДДС не се начислява — мястото на изпълнение на услугата е извън ЕС (чл. 21, ал. 2 ЗДДС).'
+    :'Company outside the EU: no VAT is charged — the service is supplied outside the EU.'}</p>`;
  } else if(vi.code==='non_eu_b2c'){
   note=`<p class="quiet" style="margin:0 0 10px;font-size:13px">${bg
     ?'Физическо лице с постоянен адрес извън ЕС: ДДС не се начислява (чл. 21, ал. 5, т. 2, б. „в“ ЗДДС). Адвокатът може да поиска документ за постоянния адрес.'
@@ -2481,7 +2482,9 @@ function stepBlockers(n){
   if(!(a.name||'').trim())
     m.push(legal?T('наименование на заявителя','the applicant name')
                 :T('име и фамилия на заявителя','the applicant full name'));
-  if(legal && !(a.id||'').trim()) m.push(T('ЕИК на заявителя','the company number'));
+  if(legal && !(a.id||'').trim()) m.push(EU27.indexOf(String(a.country||'BG').toUpperCase())<0
+     ? T('данъчен номер на заявителя','the applicant tax number')
+     : (a.country||'BG')==='BG' ? T('ЕИК на заявителя','the company number') : T('регистрационен номер на заявителя','the company registration number'));
    if(legal && !(a.rep||'').trim()) m.push(T('управител / законен представител','the managing director / legal representative'));
   if(!legal && state.route==='bg_nat' && !(a.id||'').trim())
     m.push(T('ЕГН','the personal identification number'));
@@ -2489,10 +2492,6 @@ function stepBlockers(n){
      Платена чернова отпреди това поле не се спира — тя вече е заключена. */
   if(legal && !(a.seat||'').trim() && !state.paid_at) m.push(T('седалище и адрес на управление','the registered office'));
   if(!(a.addr||'').trim()) m.push(T('адрес за кореспонденция','the address for service'));
-  /* Дружество извън ЕС: данъчният номер доказва, че е данъчно задължено лице
-     (чл. 18, пар. 3 от Регламент 282/2011) и се вписва във фактурата. */
-  if(legal && EU27.indexOf(String(a.country||'BG').toUpperCase())<0 && !(a.vat||'').trim() && !state.paid_at)
-    m.push(T('данъчен номер на дружеството','the company tax number'));
  }
  if(n===6){
   const pr=state.priority||{}, sen=pr.claim==='seniority';
@@ -3793,9 +3792,11 @@ function body(k){
    <div class="field"><label for="an">${legal?(lang==='bg'?'Наименование':'Legal name'):(lang==='bg'?'Име и фамилия':'Full name')}${req(!(a.name||'').trim())}</label>
     <input type="text" id="an" class="${(a.name||'').trim()?'':'needfix'}" value="${esc(a.name)}" placeholder="${legal?'ОРБИТА ЕООД':'Иван Петров'}"></div>
    ${needsId?`<div class="field"><label for="ae">${legal
-      ?((a.country||'BG')==='BG'?(lang==='bg'?'ЕИК':'UIC (company number)'):(lang==='bg'?'Регистрационен номер':'Company registration number'))
+      ?((a.country||'BG')==='BG'?(lang==='bg'?'ЕИК':'UIC (company number)')
+        :EU27.indexOf(a.country)>=0?(lang==='bg'?'Регистрационен номер':'Company registration number')
+        :(lang==='bg'?'Данъчен номер (Tax ID)':'Tax identification number'))
       :(lang==='bg'?'ЕГН':'Personal identification number')}${req(!(a.id||'').trim())}</label>
-    <input type="text" id="ae" class="${(a.id||'').trim()?'':'needfix'}" value="${esc(a.id)}" placeholder="204512345"></div>`:''}
+    <input type="text" id="ae" class="${(a.id||'').trim()?'':'needfix'}" value="${esc(a.id)}" placeholder="${legal&&EU27.indexOf(a.country||'BG')<0?'12-3456789':'204512345'}"></div>`:''}
     ${legal?`<div class="field"><label for="arep">${lang==='bg'?'Управител / законен представител':'Managing director / legal representative'}${req(!(a.rep||'').trim())}</label>
      <input type="text" id="arep" class="${(a.rep||'').trim()?'':'needfix'}" value="${esc(a.rep||'')}" placeholder="${lang==='bg'?'Иван Петров Иванов':'Ivan Petrov Ivanov'}" autocomplete="name">
      <div class="quiet" style="font-size:12.5px;margin-top:5px">${lang==='bg'
@@ -3815,9 +3816,11 @@ function body(k){
    ${vatField.field}
   </div>
   ${vatField.note}
-  ${legal&&!(a.id||'').trim()?`<p class="quiet" style="margin:0 0 8px">${lang==='bg'
-     ?'За юридическо лице ЕИК е задължителен — по него се проверява представителната власт.'
-     :'A legal person needs its company number — authority is verified against it.'}</p>`:''}
+  ${legal&&!(a.id||'').trim()?`<p class="quiet" style="margin:0 0 8px">${EU27.indexOf(a.country||'BG')<0
+     ?(lang==='bg'?'Дружествата извън ЕС посочват данъчния си номер — той показва, че дружеството е данъчно задължено лице, и се вписва в пълномощното и във фактурата.'
+                  :'Companies outside the EU give their tax identification number — it shows that the company is a business and appears in the power of attorney and on the invoice.')
+     :(lang==='bg'?'За юридическо лице ЕИК е задължителен — по него се проверява представителната власт.'
+                  :'A legal person needs its company number — authority is verified against it.')}</p>`:''}
   ${outside?`<div class="caution">${lang==='bg'
     ?'Седалището е извън ЕИП. Назначаването на представител пред СЕСИС (EUIPO) е задължително (чл. 119–120 EUTMR) и адвокатът ще го включи в преписката.'
     :'The seat is outside the EEA. Appointing a representative before EUIPO is mandatory (arts. 119–120 EUTMR) and the lawyer will add it to the matter.'}</div>`:''}`;
@@ -6113,10 +6116,10 @@ function poaHtml(opts){
  const markBG = f.markName ? '„'+e(f.markName)+'“' : '(марка без словен елемент, съгласно приложеното изображение)';
  const markEN = f.markName ? '“'+e(f.markName)+'”' : '(a mark without a word element, as per the image attached)';
  const whoBG = f.legal
-   ? `Долуподписаният/ата <b>${e(f.signName||'…')}</b>, в качеството ми на <b>${e(f.signCap||'законен представител')}</b> на <b>${e(f.applicantName||'…')}</b>, ЕИК/рег. № ${e(f.applicantId||'…')}, със седалище и адрес на управление: ${e(f.applicantSeat||f.applicantAddr||'…')}${f.applicantSeat&&f.applicantAddr&&f.applicantAddr!==f.applicantSeat?', с адрес за кореспонденция: '+e(f.applicantAddr):''} (Дружеството)`
+   ? `Долуподписаният/ата <b>${e(f.signName||'…')}</b>, в качеството ми на <b>${e(f.signCap||'законен представител')}</b> на <b>${e(f.applicantName||'…')}</b>, ${EU27.indexOf(f.country||'BG')<0?'данъчен №':'ЕИК/рег. №'} ${e(f.applicantId||'…')}, със седалище и адрес на управление: ${e(f.applicantSeat||f.applicantAddr||'…')}${f.applicantSeat&&f.applicantAddr&&f.applicantAddr!==f.applicantSeat?', с адрес за кореспонденция: '+e(f.applicantAddr):''} (Дружеството)`
    : `Долуподписаният/ата <b>${e(f.applicantName||'…')}</b>${f.applicantId?', ЕГН '+e(f.applicantId):''}, с адрес: ${e(f.applicantAddr||'…')}`;
  const whoEN = f.legal
-   ? `The undersigned, <b>${e(f.signName||'…')}</b>, in my capacity as <b>${e(f.signCap||'legal representative')}</b> of <b>${e(f.applicantName||'…')}</b>, company number ${e(f.applicantId||'…')}, having its registered office at ${e(f.applicantSeat||f.applicantAddr||'…')}${f.applicantSeat&&f.applicantAddr&&f.applicantAddr!==f.applicantSeat?', address for service '+e(f.applicantAddr):''} (the “Company”)`
+   ? `The undersigned, <b>${e(f.signName||'…')}</b>, in my capacity as <b>${e(f.signCap||'legal representative')}</b> of <b>${e(f.applicantName||'…')}</b>, ${EU27.indexOf(f.country||'BG')<0?'tax identification number':'company number'} ${e(f.applicantId||'…')}, having its registered office at ${e(f.applicantSeat||f.applicantAddr||'…')}${f.applicantSeat&&f.applicantAddr&&f.applicantAddr!==f.applicantSeat?', address for service '+e(f.applicantAddr):''} (the “Company”)`
    : `The undersigned, <b>${e(f.applicantName||'…')}</b>${f.applicantId?', personal identification number '+e(f.applicantId):''}, residing at ${e(f.applicantAddr||'…')}`;
  const onBehalfBG = f.legal ? 'от името и за сметка на Дружеството' : 'от мое име и за моя сметка';
  const pdObj = /^\d{4}-\d{2}-\d{2}$/.test(f.priorDate||'') ? new Date(f.priorDate+'T00:00:00') : null;
@@ -6456,7 +6459,7 @@ function dossierRows(d){
    kv({bg:'Държава',en:'Country'}, ap.country),
    kv({bg:'Седалище и адрес на управление',en:'Registered office'}, d.ss&&d.ss.applicant?(d.ss.applicant.seat||''):''),
    kv({bg:'Адрес за кореспонденция',en:'Address for service'}, ap.address),
-   kv({bg:'ДДС / данъчен номер',en:'VAT / tax number'}, d.ss&&d.ss.applicant?(d.ss.applicant.vat||'').trim():''),
+   kv({bg:'ДДС номер',en:'VAT number'}, d.ss&&d.ss.applicant?(d.ss.applicant.vat||'').trim():''),
    kv({bg:'Сверено с регистър',en:'Matched against register'},
       ap.register_match===null||ap.register_match===undefined?'' :
       (ap.register_match?(lang==='bg'?'Да':'Yes'):(lang==='bg'?'Не':'No')))]));
@@ -6824,9 +6827,7 @@ function wire(){
     номер на дружество от ЕС се проверява във VIES. */
  const av=app.querySelector('#avat');
  if(av){
-  av.oninput=e=>{ state.applicant.vat=e.target.value; saveLocal(); queueDraft();
-    const inEU=EU27.indexOf(String(state.applicant.country||'BG').toUpperCase())>=0;
-    e.target.classList.toggle('needfix', !inEU && !e.target.value.trim()); };
+  av.oninput=e=>{ state.applicant.vat=e.target.value; saveLocal(); queueDraft(); };
   av.onchange=()=>{ save(); const vi=vatInfo();
     if(vi.code==='eu_unchecked' && !(vi.vies && typeof vi.vies.valid==='boolean')) viesCheck(); else render(); };
   av.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); av.blur(); } };
