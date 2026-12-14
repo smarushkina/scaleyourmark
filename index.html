@@ -1080,8 +1080,8 @@ const STEPS=[
  {n:5,key:'applicant',t:{bg:'Кой ще бъде притежател на марката?',en:'Who will own the trademark?'},
   i:{bg:'Лицето или дружеството, посочено като заявител, придобива качеството на притежател на марката при регистрацията ѝ.',
      en:'The individual or company named as the applicant becomes the owner of the trademark upon registration.'},
-  need:{bg:['ЕИК или ЕГН и точно наименование по регистъра','Адрес за кореспонденция','Ако сте извън ЕИП — представител'],
-        en:['Company or personal ID and the exact registered name','Address for service','If you are outside the EEA — a representative']},
+  need:{bg:['ЕИК или ЕГН и точно наименование по регистъра','Адрес за кореспонденция','ДДС номер (дружество от ЕС) или данъчен номер (дружество извън ЕС)','Ако сте извън ЕИП — представител'],
+        en:['Company or personal ID and the exact registered name','Address for service','VAT number (EU company) or tax number (non-EU company)','If you are outside the EEA — a representative']},
   man:{bg:['Дружество или физическо лице? Дружеството е по-чисто за инвеститорска проверка; физическото лице оцелява при ликвидация.',
            'Заявители без седалище или реално предприятие в ЕИП задължително назначават представител пред СЕСИС (EUIPO) — чл. 119–120 EUTMR.',
            'Заявители с реално предприятие в ЕИП могат да подадат сами или чрез служител.',
@@ -1125,18 +1125,20 @@ const STEPS=[
   err:{bg:'Честа грешка: пълномощно, подписано от лице без представителна власт. Ведомството го връща като нередовност и се губи време.',
        en:'Common mistake: a power of attorney signed by someone without authority to represent. The office returns it as a deficiency and time is lost.'}},
  {n:8,key:'pay',t:{bg:'Плащане',en:'Payment'},
-  i:{bg:'Възнаграждението за предоставяната услуга се начислява с ДДС. Държавните такси се заплащат отделно към компетентното ведомство при подаване на заявката.',
-     en:'The fee for the service provided is subject to VAT. Official fees are paid separately to the competent office when the application is filed.'},
+  i:{bg:'ДДС върху възнаграждението зависи от това кой е заявителят и къде е установен: 20% за клиенти от България и за физически лица от ЕС; без ДДС за дружества от друга държава от ЕС с валиден ДДС номер и за клиенти извън ЕС. Държавните такси се заплащат отделно към компетентното ведомство при подаване на заявката.',
+     en:'VAT on the fee depends on who the applicant is and where they are established: 20% for clients in Bulgaria and for individuals in the EU; no VAT for companies in another EU country with a valid VAT number and for clients outside the EU. Official fees are paid separately to the competent office when the application is filed.'},
   need:{bg:['Дебитна, кредитна или бизнес карта Visa или Mastercard','Данни за фактура (ЕИК, ДДС номер)','Потвърдено съдържание на заявката'],
         en:['A Visa or Mastercard debit, credit or business card','Invoicing details (company and VAT number)','Confirmed contents of the application']},
   man:{bg:['Плащането с карта минава през виртуалния ПОС на „Банка ДСК“ АД — защитена страница на банката, Visa Secure и Mastercard Identity Check.',
            'Държавната такса още не е стигнала до ведомството в този момент — плаща се от мен при подаването. Затова дотогава възстановяване е възможно.',
            'Таксата на СЕСИС (EUIPO) се плаща в евро; при Мадрид — в швейцарски франкове по курса на СОИС (WIPO).',
-           'Фактурата се разделя на два реда: адвокатско възнаграждение (с ДДС) и държавна такса (допълнителен разход, без ДДС).'],
+           'Фактурата се разделя на два реда: адвокатско възнаграждение (с ДДС, когато се дължи) и държавна такса (допълнителен разход, без ДДС).',
+           'Дружество от друга държава от ЕС с валиден ДДС номер не плаща ДДС — фактурата е с „обратно начисляване“. Номерът се проверява във VIES в стъпка 5 и отново при плащането.'],
        en:['Card payment runs through the Banka DSK virtual POS — the bank’s secure page, Visa Secure and Mastercard Identity Check.',
            'The official fee has not reached the office at this point — I pay it at filing. Until then a refund is possible.',
            'The EUIPO fee is paid in euro; Madrid in Swiss francs at the WIPO rate.',
-           'The invoice splits into two lines: legal fee (with VAT) and official fee (additional cost, no VAT).']},
+           'The invoice splits into two lines: legal fee (with VAT where due) and official fee (additional cost, no VAT).',
+           'A company in another EU country with a valid VAT number pays no VAT — the invoice states “reverse charge”. The number is checked in VIES at step 5 and again at payment.']},
   err:{bg:'Честа грешка: плащане на „такса за публикация“ по измамен имейл след публикацията. Нито ведомствата, нито кантората изпращат такива покани за плащане.',
        en:'Common mistake: paying a "publication fee" from a scam email after publication. Neither the offices nor I send payment requests of that kind.'}},
  {n:9,key:'handover',t:{bg:'Какво следва?',en:'What happens next?'},
@@ -1376,7 +1378,7 @@ const BLANK = {route:'eutm',colour:false,step:1,mark:'',kind:'word',img:null,sea
   sigName:'', sigCapacity:'', sigPng:null, poa_signed_at:null, poa_hash:null, poa_fp:null,
   matter_id:null, ref:null, signed_at:null,
   paid_at:null, paid_pan:null, paid_amount:null,
-  applicant:{kind:'legal',name:'',id:'',rep:'',seat:'',addr:'',country:'BG'},
+  applicant:{kind:'legal',name:'',id:'',rep:'',seat:'',addr:'',country:'BG',vat:'',vies:null},
   priority:{claim:'none',number:'',country:'',date:''}};
 let state = Object.assign({}, BLANK, load()||{});
 state.applicant = Object.assign({}, BLANK.applicant, state.applicant||{});
@@ -1914,6 +1916,177 @@ function authGate(){
 const MARK_KIND = {word:'word', fig:'figurative', comb:'combined', other:'other'};
 const EEA = ['BG','DE','AT','BE','HR','CY','CZ','DK','EE','FI','FR','GR','HU','IE','IT',
              'LV','LT','LU','MT','NL','PL','PT','RO','SK','SI','ES','SE','IS','LI','NO'];
+/* ЕС без Исландия, Лихтенщайн и Норвегия — за ДДС важи ЕС, не ЕИП. */
+const EU27 = EEA.filter(c=>['IS','LI','NO'].indexOf(c)<0);
+
+/* ——— ДДС според клиента ————————————————————————————————————————————
+   Клиентът е заявителят от стъпка 5. Огледало на vatFor() в dsk-pay —
+   сървърът смята сумата за банката сам и проверява ДДС номера във VIES
+   отново; тук е само за показване. При промяна — и на двете места.
+     България                                    → 20%
+     дружество от ЕС с валиден ДДС номер (VIES)  → 0%, обратно начисляване
+     физическо лице / дружество без валиден номер
+       от друга държава от ЕС                    → 20%
+     дружество извън ЕС                          → 0%  (чл. 21, ал. 2 ЗДДС)
+     физическо лице извън ЕС                     → 0%  (чл. 21, ал. 5, т. 2, б. „в“) */
+function vatIdParse(raw,country){
+ let s=String(raw||'').toUpperCase().replace(/[\s.\-\/_,]/g,'');
+ if(!s) return null;
+ let cc=country;
+ const m=s.match(/^([A-Z]{2})(.+)$/);
+ if(m){ const p=m[1]==='EL'?'GR':m[1]; if(EU27.indexOf(p)>=0){ cc=p; s=m[2]; } }
+ if(!/^[0-9A-Z+*]{2,14}$/.test(s)) return null;
+ return {cc:cc, num:s, key:(cc==='GR'?'EL':cc)+s};
+}
+function vatInfoOf(a){
+ a=a||{};
+ const legal=a.kind!=='natural', c=String(a.country||'BG').toUpperCase();
+ if(c==='BG') return {code:'bg', rate:.2};
+ if(EU27.indexOf(c)<0) return {code:legal?'non_eu_b2b':'non_eu_b2c', rate:0};
+ if(legal){
+  const v=vatIdParse(a.vat,c), r=a.vies;
+  if(v && v.cc!=='BG'){
+   if(r && r.key===v.key && r.valid===true) return {code:'eu_b2b', rate:0, vies:r};
+   if(r && r.key===v.key && r.valid===false) return {code:'eu_invalid', rate:.2, vies:r};
+   return {code:'eu_unchecked', rate:.2, vies:(r&&r.key===v.key)?r:null};
+  }
+ }
+ return {code:'eu_b2c', rate:.2};
+}
+const vatInfo=()=>vatInfoOf(state.applicant);
+/* Как се казва редът „ДДС“ и на какво основание. */
+function vatText(code){
+ const T={
+  bg:          {bg:['ДДС 20%','данък върху услугите'], en:['VAT 20%','tax on services']},
+  eu_b2c:      {bg:['ДДС 20%','данък върху услугите'], en:['VAT 20%','tax on services']},
+  eu_unchecked:{bg:['ДДС 20%','ДДС номерът още не е проверен във VIES'], en:['VAT 20%','VAT number not yet checked in VIES']},
+  eu_invalid:  {bg:['ДДС 20%','ДДС номерът не е валиден във VIES'], en:['VAT 20%','VAT number not valid in VIES']},
+  eu_b2b:      {bg:['ДДС 0% · обратно начисляване','чл. 21, ал. 2 ЗДДС'], en:['VAT 0% · reverse charge','Art. 196 VAT Directive']},
+  non_eu_b2b:  {bg:['Без ДДС · клиент извън ЕС','чл. 21, ал. 2 ЗДДС'], en:['No VAT · client outside the EU','outside the scope of EU VAT']},
+  non_eu_b2c:  {bg:['Без ДДС · клиент извън ЕС','чл. 21, ал. 5, т. 2, б. „в“ ЗДДС'], en:['No VAT · client outside the EU','outside the scope of EU VAT']}
+ }[code]||{bg:['ДДС 20%',''],en:['VAT 20%','']};
+ return lang==='bg'?T.bg:T.en;
+}
+/* Сумата за плащане сега — същата формула като в таблицата на стъпка 8. */
+function payTotals(){
+ const f=officialFee(), sv=SERVICE[state.route]||0, mon=state.monitor&&MONITOR[state.monitor];
+ const net=sv+(state.search==='full'?SEARCH_FEE:0)+(mon?mon.fee:0);
+ const vi=vatInfo(), vat=Math.round(net*vi.rate*100)/100;
+ const madrid=state.route==='madrid';
+ const total=Math.round(((madrid?0:f.v)+net+vat)*100)/100;
+ return {f:f, sv:sv, mon:mon, net:net, vat:vat, vi:vi, total:total, madrid:madrid};
+}
+
+/* Проверка във VIES — през dsk-pay (сървърът вика VIES; браузърът не може,
+   а и отметка „валиден“ от браузъра не бива да се приема). */
+let viesBusy=false;
+async function viesCheck(){
+ const a=state.applicant||{}, v=vatIdParse(a.vat, String(a.country||'BG').toUpperCase());
+ if(!v || v.cc==='BG' || EU27.indexOf(v.cc)<0){ a.vies=null; save(); render(); return }
+ if(a.vies && a.vies.key===v.key && typeof a.vies.valid==='boolean') { render(); return }
+ if(!remote || !sb || !auth){ a.vies={key:v.key, error:'auth'}; save(); render(); return }
+ if(viesBusy) return;
+ viesBusy=true; render();
+ try{
+  const {data,error}=await sb.functions.invoke('dsk-pay',{body:{action:'vies', vat:v.key, country:v.cc}});
+  let d=data;
+  if(error && error.context && error.context.json){ try{ d=await error.context.json() }catch(x){} }
+  if(d && typeof d.valid==='boolean')
+   a.vies={key:v.key, valid:d.valid, name:d.name||'', address:d.address||'', at:d.checked_at||new Date().toISOString(), id:d.request_id||null};
+  else a.vies={key:v.key, error:(d&&d.error)||'vies_unavailable'};
+ }catch(e){ a.vies={key:v.key, error:'vies_unavailable'} }
+ viesBusy=false;
+ /* Отговорът може да дойде след като клиентът е сменил номера. */
+ const now=vatIdParse((state.applicant||{}).vat, String((state.applicant||{}).country||'BG').toUpperCase());
+ if(!now || now.key!==v.key) state.applicant.vies=null;
+ save(); render();
+}
+
+/* Стъпка 8: на кого е фактурата и защо ДДС е такъв. Данните идват от стъпка 5. */
+function invoiceToHtml(vi){
+ const a=state.applicant||{}, bg=lang==='bg', legal=a.kind==='legal';
+ const c=String(a.country||'BG').toUpperCase();
+ let cn=c; try{ cn=new Intl.DisplayNames([bg?'bg':'en'],{type:'region'}).of(c)||c }catch(e){}
+ const inEU=EU27.indexOf(c)>=0;
+ const parts=[(a.name||'').trim()||'—'];
+ if((a.id||'').trim() && (legal || state.route==='bg_nat')) parts.push((legal?(c==='BG'?(bg?'ЕИК ':'UIC '):(bg?'рег. № ':'reg. no. ')):(bg?'ЕГН ':'PIN '))+a.id.trim());
+ if(legal && (a.vat||'').trim()) parts.push((inEU?(bg?'ДДС № ':'VAT ID '):(bg?'данъчен № ':'tax ID '))+a.vat.trim());
+ parts.push(cn);
+ let extra='';
+ if(vi.code==='eu_unchecked' || vi.code==='eu_invalid'){
+  const e=vi.vies&&vi.vies.error;
+  extra=`<div class="caution" style="margin-top:10px">${vi.code==='eu_invalid'
+    ?(bg?'ДДС номерът не е валиден във VIES, затова се начислява 20% ДДС. Ако номерът е сгрешен, поправете го в стъпка 5.'
+        :'The VAT number is not valid in VIES, so 20% VAT is charged. If the number is wrong, correct it at step 5.')
+    :e==='vies_unavailable'
+    ?(bg?'Системата VIES не отговаря в момента, затова сумата е с 20% ДДС. Опитайте проверката отново — при валиден номер ДДС не се начислява.'
+        :'VIES is not responding right now, so the amount includes 20% VAT. Try the check again — with a valid number no VAT is charged.')
+    :(bg?'ДДС номерът още не е проверен във VIES. При валиден номер ДДС не се начислява.'
+        :'The VAT number has not been checked in VIES yet. With a valid number no VAT is charged.')}
+   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+    ${vi.code==='eu_unchecked'?`<button class="btn btn-ghost" data-vies="1" ${viesBusy?'disabled':''} style="padding:7px 13px;font-size:13.5px">${viesBusy?(bg?'Проверяваме…':'Checking…'):(bg?'Проверка във VIES':'Check in VIES')}</button>`:''}
+    <button class="btn btn-ghost" data-step="5" style="padding:7px 13px;font-size:13.5px">${bg?'Към стъпка 5':'Go to step 5'} →</button></div></div>`;
+ } else if(vi.code==='eu_b2b' && vi.vies){
+  extra=`<p class="quiet" style="margin:8px 0 0;font-size:12.5px">${bg
+    ?'Проверен във VIES'+(vi.vies.name?' — '+esc(vi.vies.name):'')+'. Номерът се проверява отново при натискане на „Плащане с карта“. Във фактурата ще стои „обратно начисляване“.'
+    :'Checked in VIES'+(vi.vies.name?' — '+esc(vi.vies.name):'')+'. The number is checked again when you press “Pay by card”. The invoice will state “reverse charge”.'}</p>`;
+ }
+ return `<p class="quiet" style="margin:10px 0 0;font-size:13px">${bg?'Фактура на: ':'Invoice to: '}<span style="color:var(--ink)">${esc(parts.join(' · '))}</span>
+   <button class="btn btn-quiet" data-step="5" style="padding:0 0 0 6px;font-size:13px">${bg?'промяна':'change'}</button></p>${extra}`;
+}
+
+/* Полето за ДДС / данъчен номер и бележката под него — в стъпка 5. */
+function vatFieldHtml(){
+ const a=state.applicant||{}, legal=a.kind==='legal', c=String(a.country||'BG').toUpperCase(), bg=lang==='bg';
+ const inEU=EU27.indexOf(c)>=0, vi=vatInfoOf(a);
+ let field='', note='';
+ if(legal){
+  const lab = c==='BG' ? (bg?'ДДС номер (ако дружеството е регистрирано по ЗДДС)':'VAT number (if registered for VAT)')
+            : inEU     ? (bg?'ДДС номер (VAT ID)':'VAT identification number')
+                       : (bg?'Данъчен номер на дружеството (Tax ID)':'Company tax identification number');
+  const reqd = !inEU && !(a.vat||'').trim();
+  const ph = c==='BG' ? 'BG204512345' : inEU ? ((c==='GR'?'EL':c)+'123456789') : (bg?'данъчен номер в държавата на седалището':'tax number in the country of the seat');
+  field=`<div class="field" style="grid-column:1/-1"><label for="avat">${lab}${inEU?'':req(reqd)}</label>
+   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:stretch">
+    <input type="text" id="avat" class="${reqd?'needfix':''}" value="${esc(a.vat||'')}" placeholder="${esc(ph)}" autocomplete="off" spellcheck="false" style="flex:1 1 220px;min-width:0">
+    ${inEU&&c!=='BG'?`<button type="button" class="btn btn-ghost" id="avies" ${viesBusy?'disabled':''} style="padding:8px 14px;font-size:13.5px">${
+      viesBusy?(bg?'Проверяваме…':'Checking…'):(bg?'Проверка във VIES':'Check in VIES')}</button>`:''}
+   </div></div>`;
+ }
+ const ok=(t)=>`<div class="helpbar" style="margin:0 0 10px"><span class="ht">${t}</span></div>`;
+ const warn=(t)=>`<div class="caution" style="margin:0 0 10px">${t}</div>`;
+ const r=vi.vies;
+ if(vi.code==='eu_b2b'){
+  note=ok((bg?'Валиден във VIES':'Valid in VIES')+(r.name?' · '+esc(r.name):'')+' · '+
+    (bg?'ДДС не се начислява — обратно начисляване (чл. 21, ал. 2 ЗДДС). Номерът се проверява отново при плащането.'
+       :'No VAT is charged — reverse charge (Art. 196 of the VAT Directive). The number is checked again at payment.'));
+ } else if(vi.code==='eu_invalid'){
+  note=warn(bg?'Този номер не е валиден във VIES. Проверете го. Без валиден ДДС номер дружеството се третира като данъчно незадължено лице и се начислява 20% ДДС.'
+              :'This number is not valid in VIES. Please check it. Without a valid VAT number the company is treated as a non-taxable person and 20% VAT is charged.');
+ } else if(vi.code==='eu_unchecked'){
+  const e=r&&r.error;
+  note=warn(e==='vies_unavailable'
+     ?(bg?'Системата VIES на Европейската комисия не отговаря в момента. Опитайте отново след малко. Докато номерът не бъде потвърден, сумата се показва с 20% ДДС.'
+         :'The European Commission’s VIES system is not responding. Please try again shortly. Until the number is confirmed, the amount is shown with 20% VAT.')
+     :e==='format'
+     ?(bg?'Номерът не изглежда като ДДС номер от ЕС. Въведете го с кода на държавата, напр. DE123456789.':'This does not look like an EU VAT number. Enter it with the country code, e.g. DE123456789.')
+     :(bg?'Натиснете „Проверка във VIES“. Ако номерът е валиден, ДДС не се начислява (обратно начисляване).'
+         :'Press “Check in VIES”. If the number is valid, no VAT is charged (reverse charge).'));
+ } else if(legal && vi.code==='eu_b2c'){
+  note=`<p class="quiet" style="margin:0 0 10px;font-size:13px">${bg
+    ?'Дружество от ЕС без валиден ДДС номер се третира като данъчно незадължено лице — начислява се 20% ДДС. С валиден номер ДДС не се начислява.'
+    :'An EU company without a valid VAT number is treated as a non-taxable person — 20% VAT is charged. With a valid number no VAT is charged.'}</p>`;
+ } else if(vi.code==='non_eu_b2b'){
+  note=`<p class="quiet" style="margin:0 0 10px;font-size:13px">${bg
+    ?'Дружество извън ЕС: ДДС не се начислява — мястото на изпълнение на услугата е извън ЕС (чл. 21, ал. 2 ЗДДС). Данъчният номер доказва, че дружеството е данъчно задължено лице, и се вписва във фактурата.'
+    :'Company outside the EU: no VAT is charged — the service is supplied outside the EU. The tax number shows that the company is a business and appears on the invoice.'}</p>`;
+ } else if(vi.code==='non_eu_b2c'){
+  note=`<p class="quiet" style="margin:0 0 10px;font-size:13px">${bg
+    ?'Физическо лице с постоянен адрес извън ЕС: ДДС не се начислява (чл. 21, ал. 5, т. 2, б. „в“ ЗДДС). Адвокатът може да поиска документ за постоянния адрес.'
+    :'Individual resident outside the EU: no VAT is charged. The lawyer may ask for proof of your permanent address.'}</p>`;
+ }
+ return {field:field, note:note};
+}
 /* Всички държави, не четири: дотук гръцко, румънско или британско дружество
    не можеше да посочи държавата си, а проверката „извън ЕИП“ лъжеше.
    Имената идват от браузъра на езика на страницата (Intl.DisplayNames). */
@@ -2316,6 +2489,10 @@ function stepBlockers(n){
      Платена чернова отпреди това поле не се спира — тя вече е заключена. */
   if(legal && !(a.seat||'').trim() && !state.paid_at) m.push(T('седалище и адрес на управление','the registered office'));
   if(!(a.addr||'').trim()) m.push(T('адрес за кореспонденция','the address for service'));
+  /* Дружество извън ЕС: данъчният номер доказва, че е данъчно задължено лице
+     (чл. 18, пар. 3 от Регламент 282/2011) и се вписва във фактурата. */
+  if(legal && EU27.indexOf(String(a.country||'BG').toUpperCase())<0 && !(a.vat||'').trim() && !state.paid_at)
+    m.push(T('данъчен номер на дружеството','the company tax number'));
  }
  if(n===6){
   const pr=state.priority||{}, sen=pr.claim==='seniority';
@@ -3151,12 +3328,21 @@ const GUIDE = {
  ['p',{bg:'Цената се определя предварително и е видима преди потвърждаване на поръчката.',
       en:'The price is fixed in advance and displayed before you confirm the order.'}],
  ['h',{bg:'Структура на разходите',en:'Breakdown of costs'}],
- ['ulb',{bg:[['Възнаграждение за услугата',' — подготовка, правна проверка и подаване на заявката. Начислява се ДДС.'],
+ ['ulb',{bg:[['Възнаграждение за услугата',' — подготовка, правна проверка и подаване на заявката. ДДС се начислява според клиента — виж по-долу.'],
              ['Държавни такси',' — дължат се към компетентното ведомство и зависят от територията на закрила и броя на класовете. Не са облагаеми с ДДС.'],
-             ['Допълнителни услуги',' — професионално проучване и мониторинг на марката, по Ваш избор. Начислява се ДДС.']],
-         en:[['Service fee',' — preparation, legal review and filing of the application. VAT is charged.'],
+             ['Допълнителни услуги',' — професионално проучване и мониторинг на марката, по Ваш избор. ДДС — както при възнаграждението.']],
+         en:[['Service fee',' — preparation, legal review and filing of the application. VAT depends on the client — see below.'],
              ['Official fees',' — payable to the competent office and dependent on the territory of protection and the number of classes. Not subject to VAT.'],
-             ['Additional services',' — professional clearance search and trademark monitoring, at your option. VAT is charged.']]}],
+             ['Additional services',' — professional clearance search and trademark monitoring, at your option. VAT as for the service fee.']]}],
+ ['h',{bg:'Кога се начислява ДДС',en:'When VAT is charged'}],
+ ['ulb',{bg:[['Клиент от България',' — 20% ДДС.'],
+             ['Физическо лице или дружество без валиден ДДС номер от друга държава от ЕС',' — 20% ДДС.'],
+             ['Дружество от друга държава от ЕС с валиден ДДС номер',' — без ДДС, обратно начисляване. Номерът се проверява във VIES.'],
+             ['Дружество или физическо лице извън ЕС',' — без ДДС, защото мястото на изпълнение на услугата е извън ЕС. От дружество се иска данъчен номер.']],
+         en:[['Client in Bulgaria',' — 20% VAT.'],
+             ['Individual, or company without a valid VAT number, in another EU country',' — 20% VAT.'],
+             ['Company in another EU country with a valid VAT number',' — no VAT, reverse charge. The number is checked in VIES.'],
+             ['Company or individual outside the EU',' — no VAT, as the service is supplied outside the EU. A company is asked for its tax number.']]}],
  ['h',{bg:'Преди да платите, проверете',en:'Before paying, check'}],
  ['ul',{bg:['заявителя и неговите данни;','вида и изображението на марката;','територията на закрила;','стоките, услугите и броя на класовете;','претенцията за приоритет, ако има такава.'],
         en:['the applicant and the applicant’s details;','the type and representation of the trademark;','the territory of protection;','the goods, services and number of classes;','the priority claim, if any.']}],
@@ -3597,6 +3783,8 @@ function body(k){
   /* Представител пред EUIPO е задължителен за заявител извън ЕИП (чл. 119–120
      EUTMR). Предупреждението се отнася само за марка на ЕС. */
   const outside = state.route==='eutm' && EEA.indexOf(a.country)<0;
+  /* ДДС номер (ЕС) или данъчен номер (извън ЕС) — от него зависи ДДС в стъпка 8. */
+  const vatField = vatFieldHtml();
   return `
   <div class="opts two" style="margin-bottom:12px">${kinds.map(([id,t])=>
     `<button class="opt" data-akind="${id}" data-on="${a.kind===id?1:0}"><span class="tick"></span>
@@ -3604,7 +3792,9 @@ function body(k){
   <div class="grid2" style="gap:0 20px;grid-auto-rows:auto;align-items:start">
    <div class="field"><label for="an">${legal?(lang==='bg'?'Наименование':'Legal name'):(lang==='bg'?'Име и фамилия':'Full name')}${req(!(a.name||'').trim())}</label>
     <input type="text" id="an" class="${(a.name||'').trim()?'':'needfix'}" value="${esc(a.name)}" placeholder="${legal?'ОРБИТА ЕООД':'Иван Петров'}"></div>
-   ${needsId?`<div class="field"><label for="ae">${legal?'ЕИК':(lang==='bg'?'ЕГН':'Personal identification number')}${req(!(a.id||'').trim())}</label>
+   ${needsId?`<div class="field"><label for="ae">${legal
+      ?((a.country||'BG')==='BG'?(lang==='bg'?'ЕИК':'UIC (company number)'):(lang==='bg'?'Регистрационен номер':'Company registration number'))
+      :(lang==='bg'?'ЕГН':'Personal identification number')}${req(!(a.id||'').trim())}</label>
     <input type="text" id="ae" class="${(a.id||'').trim()?'':'needfix'}" value="${esc(a.id)}" placeholder="204512345"></div>`:''}
     ${legal?`<div class="field"><label for="arep">${lang==='bg'?'Управител / законен представител':'Managing director / legal representative'}${req(!(a.rep||'').trim())}</label>
      <input type="text" id="arep" class="${(a.rep||'').trim()?'':'needfix'}" value="${esc(a.rep||'')}" placeholder="${lang==='bg'?'Иван Петров Иванов':'Ivan Petrov Ivanov'}" autocomplete="name">
@@ -3622,7 +3812,9 @@ function body(k){
       lang==='bg'?'Същият като седалището':'Same as the registered office'}</button>`:''}</div>
    <div class="field"><label for="ac">${legal?(lang==='bg'?'Държава на седалището':'Country of seat'):(lang==='bg'?'Държава на постоянния адрес':'Country of residence')}</label>
     <select id="ac">${countries.map(([c,n])=>`<option value="${c}" ${a.country===c?'selected':''}>${n}</option>`).join('')}</select></div>
+   ${vatField.field}
   </div>
+  ${vatField.note}
   ${legal&&!(a.id||'').trim()?`<p class="quiet" style="margin:0 0 8px">${lang==='bg'
      ?'За юридическо лице ЕИК е задължителен — по него се проверява представителната власт.'
      :'A legal person needs its company number — authority is verified against it.'}</p>`:''}
@@ -3762,13 +3954,12 @@ function body(k){
     :'A simple electronic signature: the signature you draw is bound to this document and confirmed by a code sent to your email. The document, its hash and the timestamp are kept.'}</p>`;
  }
 
- if(k==='pay'){const f=officialFee(),sv=SERVICE[state.route];
-   const mon=state.monitor&&MONITOR[state.monitor];
-   const net=sv+(state.search==='full'?SEARCH_FEE:0)+(mon?mon.fee:0);   // облагаемо с ДДС
+ if(k==='pay'){const pt=payTotals(), f=pt.f, sv=pt.sv, mon=pt.mon, net=pt.net, vi=pt.vi;
   /* При Мадрид таксата на СОИС зависи от посочените държави и от техните
      индивидуални такси. Тя не може да се сметне тук, затова не се показва
      и не влиза в сумата за плащане — изпраща се отделно след прегледа. */
-  const madrid = state.route==='madrid';
+  const madrid = pt.madrid;
+  const vt = vatText(vi.code);
    return `${monitorBlock(true).replace('class="monbox"','class="monbox" style="margin:0 0 18px"')}
    <div class="paygrid"><div class="tblwrap"><table class="tbl"><thead><tr>
    <th>${lang==='bg'?'Позиция':'Item'}</th><th>${lang==='bg'?'Третиране':'Treatment'}</th><th style="text-align:right">${lang==='bg'?'Сума':'Amount'}</th></tr></thead><tbody>
@@ -3777,7 +3968,7 @@ function body(k){
       <td class="quiet">${lang==='bg'?'услуга, без ДДС':'service, excl. VAT'}</td><td class="r num">${money(SEARCH_FEE,'EUR')}</td></tr>`:''}
     ${mon?`<tr><td>${lang==='bg'?'Мониторинг':'Trademark monitoring'}<span class="quiet"> · ${esc(L(mon))}</span></td>
       <td class="quiet">${lang==='bg'?'услуга, без ДДС':'service, excl. VAT'}</td><td class="r num">${money(mon.fee,'EUR')}</td></tr>`:''}
-   <tr><td>${lang==='bg'?'ДДС 20%':'VAT 20%'}<span class="quiet"> · ${lang==='bg'?'върху':'on'} ${money(net,'EUR')}</span></td><td class="quiet">${lang==='bg'?'данък върху услугите':'tax on services'}</td><td class="r num">${money(net*.2,'EUR')}</td></tr>
+   <tr><td>${esc(vt[0])}<span class="quiet"> · ${lang==='bg'?'върху':'on'} ${money(net,'EUR')}</span></td><td class="quiet">${esc(vt[1])}</td><td class="r num">${money(pt.vat,'EUR')}</td></tr>
    ${madrid?`<tr><td>${lang==='bg'?'Такса на СОИС (WIPO)':'WIPO fee'}</td>
        <td class="quiet">${lang==='bg'?'изчислява се допълнително':'calculated separately'}</td>
        <td class="r">&#8212;</td></tr>`
@@ -3788,8 +3979,9 @@ function body(k){
    :`<tr><td>${lang==='bg'?'Държавна такса':'Official fee'}<span class="quiet"> · ${classCount()} ${lang==='bg'?'кл.':'cl.'}</span></td>
        <td class="quiet">${lang==='bg'?'държавна такса, без ДДС':'official fee, no VAT'}</td><td class="r num">${money(f.v,f.cur)}</td></tr>`}
    <tr><td style="font-weight:600">${lang==='bg'?(madrid?'Общо сега':'Общо'):(madrid?'Payable now':'Total')}</td><td></td><td class="r num" style="font-weight:600">${
-     madrid?money(net*1.2,'EUR'):money(f.v+net*1.2,'EUR')}</td></tr>
-   </tbody></table></div>
+     money(pt.total,'EUR')}</td></tr>
+   </tbody></table>
+   ${invoiceToHtml(vi)}</div>
   <div class="opts" style="margin-top:0">
    <button class="opt" data-on="1"><span class="tick"></span><span><span class="ot">${lang==='bg'?'Банкова карта':'Bank card'}</span>
     <span class="os">${lang==='bg'?'Дебитни, кредитни и бизнес карти Visa и Mastercard — през виртуалния ПОС на „Банка ДСК“ АД, с Visa Secure и Mastercard Identity Check. Не съхраняваме данни за банкови карти.'
@@ -4376,6 +4568,7 @@ function payErrText(code){
   not_configured: bg?'Плащането с карта още не е включено. Опитайте по-късно.':'Card payment is not switched on yet. Please try again later.',
   auth:        bg?'Влезте отново в профила си и опитайте пак.':'Please sign in again and retry.',
   gateway:     bg?'Банката не прие заявката за плащане. Опитайте отново след малко.':'The bank did not accept the payment request. Please try again shortly.',
+  vies_unavailable: bg?'Системата VIES на Европейската комисия не отговаря и не можем да потвърдим ДДС номера. Опитайте отново след няколко минути. Ако искате да платите сега, изтрийте ДДС номера в стъпка 5 — тогава се начислява 20% ДДС.':'The European Commission’s VIES system is not responding, so we cannot confirm the VAT number. Please try again in a few minutes. To pay now, remove the VAT number at step 5 — 20% VAT is then charged.',
   image:       bg?'Изображението на марката още не е качено на сървъра. Проверете връзката или го изберете отново в стъпка 3 и опитайте пак.':'The mark image has not reached the server yet. Check your connection, or choose it again in step 3, and retry.'
  })[code] || (bg?'Плащането не можа да започне. Опитайте отново.':'The payment could not be started. Please try again.');
 }
@@ -4416,12 +4609,45 @@ async function startPay(){
    await syncMarkImage();
    if(!state.img.uploaded) throw new Error('image');
   }
+  /* ДДС номер на дружество от ЕС, още непроверен: първо VIES, за да види
+     клиентът точната сума, преди да отиде в банката. */
+  { const vi=vatInfo();
+    if(vi.code==='eu_unchecked' && !(vi.vies && vi.vies.error)){
+     payBusy=false; await viesCheck();
+     const nc=vatInfo().code;
+     if(nc==='eu_b2b' || nc==='eu_invalid'){
+      payMsg={type:'err',text:nc==='eu_b2b'
+       ?(lang==='bg'?'ДДС номерът е потвърден във VIES и сумата е преизчислена без ДДС. Проверете я и натиснете „Плащане с карта“ отново.'
+                    :'The VAT number is confirmed in VIES and the amount has been recalculated without VAT. Please review it and press “Pay by card” again.')
+       :(lang==='bg'?'ДДС номерът не е валиден във VIES, затова се начислява 20% ДДС. Поправете номера в стъпка 5 или натиснете „Плащане с карта“ отново, за да платите с ДДС.'
+                    :'The VAT number is not valid in VIES, so 20% VAT is charged. Correct the number at step 5, or press “Pay by card” again to pay with VAT.')};
+      render(); return;
+     }
+     payBusy=true;
+    } }
   if(draftTimer){clearTimeout(draftTimer); draftTimer=null}
   if(await pushDraft()===false) throw new Error('draft');   // сървърът смята от записаното
-  const {data,error}=await sb.functions.invoke('dsk-pay',{body:{action:'start',matter_id:id,lang:lang}});
+  const shown=payTotals().total;     // сумата на екрана — сървърът я сверява със своята
+  const {data,error}=await sb.functions.invoke('dsk-pay',{body:{action:'start',matter_id:id,lang:lang,expect:shown}});
   let d=data;
   if(error && error.context && error.context.json){ try{ d=await error.context.json() }catch(x){} }
   if(d && d.paid){ await checkPay(id); return }
+  /* Сървърът стигна до друга сума — почти винаги защото VIES отговори иначе.
+     Поръчка не е регистрирана; показваме новата сума и чакаме ново натискане. */
+  if(d && d.error==='price_changed'){
+   const a=state.applicant, v=vatIdParse(a.vat, String(a.country||'BG').toUpperCase());
+   if(v && d.vies && d.vies.key===v.key)
+    a.vies={key:v.key, valid:!!d.vies.valid, name:d.vies.name||'', address:d.vies.address||'', at:d.vies.request_date||new Date().toISOString(), id:d.vies.request_id||null};
+   save(); payBusy=false;
+   const again=payTotals().total;
+   payMsg={type:'err',text:(lang==='bg'
+     ?'Сумата е преизчислена след проверката на ДДС номера във VIES: '
+     :'The amount was recalculated after the VAT number check in VIES: ')+money(d.total,'EUR')+'. '+
+     (Math.abs(again-d.total)<0.005
+       ?(lang==='bg'?'Проверете я и натиснете „Плащане с карта“ отново.':'Please review it and press “Pay by card” again.')
+       :(lang==='bg'?'Пишете ни на office@scaleyourmark.com, ако сумата не съвпада с таблицата.':'Email office@scaleyourmark.com if it does not match the table.'))};
+   render(); return;
+  }
   if(!d || !d.formUrl) throw new Error((d&&d.error)||'start');
   payEnv=d.env||null; saveLocal();
   location.href=d.formUrl;          // към защитената страница на банката
@@ -4868,8 +5094,8 @@ function Price(){
       <td class="r num" style="padding-right:22px">+${money0(100,'CHF')}</td></tr>
     </tbody></table></div></div>
    <p class="quiet" style="max-width:70ch">${lang==='bg'
-     ?'Всички възнаграждения в таблицата са без ДДС. ДДС се начислява отделно и се вижда в стъпка 8 преди плащането. Държавната такса е допълнителен разход и не се облага с ДДС; тя се изчислява при попълване на стъпка 4, когато вече е ясно за кои класове заявявате, и до подаването от адвоката е изцяло възстановима.'
-     :'All fees in the table are exclusive of VAT. VAT is charged separately and shown at step 8 before payment. Official fees are charged in addition, are not subject to VAT and are calculated at step 4, once your classes have been selected. They remain fully refundable until the application is filed by the attorney.'}</p>
+     ?'Всички възнаграждения в таблицата са без ДДС. ДДС се начислява отделно и се вижда в стъпка 8 преди плащането; не се начислява на дружества от друга държава от ЕС с валиден ДДС номер и на клиенти извън ЕС. Държавната такса е допълнителен разход и не се облага с ДДС; тя се изчислява при попълване на стъпка 4, когато вече е ясно за кои класове заявявате, и до подаването от адвоката е изцяло възстановима.'
+     :'All fees in the table are exclusive of VAT. VAT is charged separately and shown at step 8 before payment; it is not charged to companies in another EU country with a valid VAT number or to clients outside the EU. Official fees are charged in addition, are not subject to VAT and are calculated at step 4, once your classes have been selected. They remain fully refundable until the application is filed by the attorney.'}</p>
    <div class="grid2">
     <div class="card pad stack" style="gap:8px">
      <div class="kicker">${lang==='bg'?'Мониторинг':'Monitoring'}</div>
@@ -6230,6 +6456,7 @@ function dossierRows(d){
    kv({bg:'Държава',en:'Country'}, ap.country),
    kv({bg:'Седалище и адрес на управление',en:'Registered office'}, d.ss&&d.ss.applicant?(d.ss.applicant.seat||''):''),
    kv({bg:'Адрес за кореспонденция',en:'Address for service'}, ap.address),
+   kv({bg:'ДДС / данъчен номер',en:'VAT / tax number'}, d.ss&&d.ss.applicant?(d.ss.applicant.vat||'').trim():''),
    kv({bg:'Сверено с регистър',en:'Matched against register'},
       ap.register_match===null||ap.register_match===undefined?'' :
       (ap.register_match?(lang==='bg'?'Да':'Yes'):(lang==='bg'?'Не':'No')))]));
@@ -6247,7 +6474,14 @@ function dossierRows(d){
    kv({bg:'Държавна такса',en:'Official fee'}, money(fe.v,fe.cur)),
    kv({bg:'Възнаграждение',en:'Service fee'}, money(SERVICE[d.route]||0,'EUR')),
    kv({bg:'Проучване',en:'Clearance search fee'}, d.search_option&&d.search_option!=='none'?money(SEARCH_FEE,'EUR'):''),
-   kv({bg:'Мониторинг',en:'Trademark monitoring'}, (()=>{const m=(d.step_state||{}).monitor; return m&&MONITOR[m]?L(MONITOR[m])+' · '+money(MONITOR[m].fee,'EUR'):''})())]));
+   kv({bg:'Мониторинг',en:'Trademark monitoring'}, (()=>{const m=(d.ss||d.step_state||{}).monitor; return m&&MONITOR[m]?L(MONITOR[m])+' · '+money(MONITOR[m].fee,'EUR'):''})()),
+   /* ДДС според заявителя, както е видян в браузъра. Решаващата проверка във VIES
+      (с номера на консултацията) е в app.vpos_orders.breakdown на платената поръчка. */
+   kv({bg:'ДДС',en:'VAT'}, (()=>{ const sa=d.ss&&d.ss.applicant; if(!sa) return '';
+      const vi=vatInfoOf(sa), t=vatText(vi.code);
+      const vs=vi.vies&&typeof vi.vies.valid==='boolean'
+        ? ' · VIES: '+(vi.vies.valid?(lang==='bg'?'валиден':'valid'):(lang==='bg'?'невалиден':'invalid'))+(vi.vies.at?' ('+dts(vi.vies.at)+')':'')+(vi.vies.id?' № '+vi.vies.id:'') : '';
+      return t[0]+(t[1]?' — '+t[1]:'')+vs; })())]));
  return out;
 }
 
@@ -6583,7 +6817,22 @@ function wire(){
    }
    e.target.classList.toggle('needfix',!v.trim());
    save()};
- const ac=app.querySelector('#ac');if(ac)ac.onchange=e=>{state.applicant.country=e.target.value;save();render()};
+ const ac=app.querySelector('#ac');if(ac)ac.onchange=e=>{state.applicant.country=e.target.value;save();render();
+   /* Дружество от ЕС с вече въведен номер — проверява се за новата държава. */
+   const vi=vatInfo(); if(vi.code==='eu_unchecked' && !vi.vies) viesCheck()};
+ /* ДДС / данъчен номер: при писане само се пази; при напускане на полето
+    номер на дружество от ЕС се проверява във VIES. */
+ const av=app.querySelector('#avat');
+ if(av){
+  av.oninput=e=>{ state.applicant.vat=e.target.value; saveLocal(); queueDraft();
+    const inEU=EU27.indexOf(String(state.applicant.country||'BG').toUpperCase())>=0;
+    e.target.classList.toggle('needfix', !inEU && !e.target.value.trim()); };
+  av.onchange=()=>{ save(); const vi=vatInfo();
+    if(vi.code==='eu_unchecked' && !(vi.vies && typeof vi.vies.valid==='boolean')) viesCheck(); else render(); };
+  av.onkeydown=e=>{ if(e.key==='Enter'){ e.preventDefault(); av.blur(); } };
+ }
+ app.querySelectorAll('#avies,[data-vies]').forEach(b=>b.onclick=()=>{
+   const a=state.applicant; if(a.vies && a.vies.error) a.vies=null; viesCheck(); });
  app.querySelectorAll('[data-prio]').forEach(el=>el.onclick=()=>{
    state.priority.claim=el.dataset.prio;
    if(state.priority.claim==='none'){state.priority.number='';state.priority.country='';state.priority.date=''}
@@ -7026,8 +7275,8 @@ const FAQ={
    a:()=>({bg:`Адвокатското възнаграждение е ${money(SERVICE.madrid,'EUR')} без ДДС. Основната такса на СОИС е ${money0(ROUTES.madrid.base,'CHF')} за черно-бяла и ${money0(ROUTES.madrid.colour,'CHF')} за цветна марка, а към нея се добавят таксите за всяка посочена държава. Точната сума ви изпращаме по имейл след преглед на заявката.`,
            en:`The legal fee is ${money(SERVICE.madrid,'EUR')} excluding VAT. The WIPO basic fee is ${money0(ROUTES.madrid.base,'CHF')} for a black-and-white and ${money0(ROUTES.madrid.colour,'CHF')} for a colour mark, plus a fee for each designated country. We email you the exact amount after reviewing the application.`})},
   {q:{bg:'Включен ли е ДДС в цените?',en:'Is VAT included in the prices?'},
-   a:()=>({bg:'Не. Адвокатското възнаграждение е без ДДС; данъкът се начислява отделно и се вижда в стъпка 8, преди да платите. Държавните такси не се облагат с ДДС.',
-           en:'No. The legal fee is shown excluding VAT; VAT is charged separately and shown at step 8 before you pay. Official fees are not subject to VAT.'})},
+   a:()=>({bg:'Не. Адвокатското възнаграждение е без ДДС; данъкът се начислява отделно и се вижда в стъпка 8, преди да платите. На дружества от друга държава от ЕС с валиден ДДС номер и на клиенти извън ЕС ДДС не се начислява. Държавните такси не се облагат с ДДС.',
+           en:'No. The legal fee is shown excluding VAT; VAT is charged separately and shown at step 8 before you pay. Companies in another EU country with a valid VAT number and clients outside the EU pay no VAT. Official fees are not subject to VAT.'})},
   {q:{bg:'Връща ли се държавната такса, ако се откажа?',en:'Is the official fee refunded if I change my mind?'},
    a:()=>({bg:'Държавната такса се плаща на ведомството едва при подаването на заявката. Дотогава тя е възстановима. Подробностите са в Общите условия.',
            en:'The official fee is paid to the office only when the application is filed. Until then it is refundable. The details are in the Terms and Conditions.'})},
