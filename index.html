@@ -3079,6 +3079,7 @@ function go(p){ closeNav(); pwNotice=null; newsId=null; if(p!=='guides') guideSt
    Иначе всяко натискане на бутон го връща в началото на пълномощното. */
 let renderKey='';
 function render(){if((page==='office'||page==='dossier')&&!isAdmin())page='acct';
+ if(page==='file') poaCheckFresh();
  if((page==='acct'||page==='office')&&remote&&auth&&!mattersAsked){loadMatters()}
  if(page==='office'&&remote&&auth&&isAdmin()&&!acqAsked){loadAcq()}
  if(page==='office'&&remote&&auth&&isAdmin()&&!clientsAsked){loadClients()}
@@ -3485,6 +3486,7 @@ function File_(){
      </div>
      <p class="lede" style="font-size:14.5px;line-height:1.45">${esc(L(s.i)).replace(/\n/g,"<br>")}</p>
      <div class="stepbody">${body(s.key)}</div>
+     ${state.poa_resign && !state.poa_signed_at && !state.paid_at && s.n!==7?poaResignHtml():''}
      ${syncState?`<div class="${syncState.type==='err'?'caution':'helpbar'}" style="margin:0">
        <span ${syncState.type==='err'?'':'class="ht"'}>${esc(syncState.text)}</span>
        ${(syncState.jump||[]).length?`<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
@@ -4598,6 +4600,7 @@ async function startPay(){
  }
  /* Плаща се само за пълна заявка. Лентата със стъпките позволява скок напред,
     затова тук се проверяват отново всички стъпки — като при предаването. */
+ poaCheckFresh();
  const miss=handoverBlockers(true);
  if(miss.length){
   const jump=stepGaps().map(g=>g[0]); if(!state.poa_signed_at && jump.indexOf(7)<0) jump.push(7);
@@ -5812,7 +5815,7 @@ async function poaSign(){
   }
   if(data&&data.error) throw new Error(data.error);
   state.poa_signed_at=data.signed_at; state.poa_hash=data.hash;
-  state.signed_at=data.signed_at; state.poa_fp=poaFp();
+  state.signed_at=data.signed_at; state.poa_fp=poaFp(); delete state.poa_resign;
   state.signatory=sigNameEff()+(isLegalApplicant()?', законен представител':'');
   saveLocal(); poaSetStage('idle');
   poaMsg={type:'ok',text:lang==='bg'?'Пълномощното е подписано и приложено към преписката.'
@@ -6092,15 +6095,45 @@ function poaFacts(){
    подписа клиентът смени марката, класовете, заявителя или подписващия,
    подписът отпада и пълномощното се подписва наново — иначе до адвоката
    стигаше пълномощно за ORBITA, а заявка за NOVA. */
-function poaFp(){ const f=poaFacts(); delete f.date; delete f.ref; return JSON.stringify(f) }
+/* Пълномощното говори за „приложеното изображение“ — затова и файлът на
+   марката е част от отпечатъка: нов файл след подписа = нов подпис.     */
+function poaFp(){ const f=poaFacts(); delete f.date; delete f.ref;
+ if(state.kind!=='word' && state.img){ const i=state.img; f.image=[i.name||'',i.size||0,i.w||0,i.h||0].join('|') }
+ return JSON.stringify(f) }
+/* Отпечатък без файла — както беше до 14.12.2026. Подпис, положен тогава,
+   не отпада само заради новото поле; приема се и се записва в новия вид. */
+function poaFpLegacy(){ const f=poaFacts(); delete f.date; delete f.ref; return JSON.stringify(f) }
+/* Бележката „подпишете пълномощното отново“ — в картата на стъпката. */
+function poaResignHtml(){
+ return `<div class="caution" id="poaresign" style="margin:0">
+   <span>${lang==='bg'
+     ?'Променихте данни, които се съдържат в пълномощното. Подписът отпадна, а пълномощното вече е обновено с новите данни. Подпишете го отново в стъпка 7 — без подписано пълномощно не може да се плати.'
+     :'You changed details that appear in the power of attorney. The signature no longer applies, and the power of attorney has been updated with the new details. Please sign it again at step 7 — payment requires a signed power of attorney.'}</span>
+   <div style="margin-top:10px"><button class="btn btn-ghost" data-step="7" style="padding:7px 13px;font-size:13.5px">${
+     lang==='bg'?'Към пълномощното':'Go to the power of attorney'} →</button></div></div>`;
+}
+/* Докато клиентът пише, страницата не се прерисува (полето би загубило
+   фокуса). Затова бележката се вмъква веднага, без render(). */
+function poaResignShow(){
+ if(page!=='file' || state.step===7 || app.querySelector('#poaresign')) return;
+ const sb=app.querySelector('.stepbody'); if(!sb) return;
+ sb.insertAdjacentHTML('afterend', poaResignHtml());
+ const b=app.querySelector('#poaresign [data-step]'); if(b) b.onclick=()=>goStep(7);
+}
 function poaCheckFresh(){
  if(!state.poa_signed_at || (state.status||'draft')!=='draft' || state.paid_at) return;
  const fp=poaFp();
  if(!state.poa_fp){ state.poa_fp=fp; return }      // подписано преди тази проверка
  if(state.poa_fp===fp) return;
+ if(state.poa_fp===poaFpLegacy()){ state.poa_fp=fp; return }
  state.poa_signed_at=null; state.poa_hash=null; state.signed_at=null; state.poa_fp=null;
  if(state.done) delete state.done[7];
+ /* Бележката стои в стъпката, където е направена промяната, и във всяка
+    следваща, докато пълномощното не бъде подписано отново. */
+ state.poa_resign=new Date().toISOString();
  poaSetStage('idle');
+ saveLocal(); queueDraft();      // и при проверка от render(), не само от save()
+ setTimeout(poaResignShow, 0);
  poaMsg={type:'err', text:lang==='bg'
    ?'Данните в пълномощното се промениха след подписа. Прегледайте го и го подпишете отново — до адвоката трябва да стигне пълномощно за точно тази заявка.'
    :'The details in the power of attorney changed after it was signed. Please review it and sign again — the lawyer needs a power of attorney for exactly this application.'};
