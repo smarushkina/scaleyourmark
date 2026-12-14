@@ -5,8 +5,18 @@
    се връща на сайта. Картови данни НЕ минават през този сървър (SAQ-A).
 
    Действия (POST, с жетона на влезлия клиент):
-     {action:"start",  matter_id, lang}  → {formUrl} | {paid:true}
+     {action:"start",  matter_id, lang, expect?} → {formUrl} | {paid:true}
+                                           | 409 {error:"price_changed", total, vies}
+                                           | 503 {error:"vies_unavailable"}
      {action:"status", matter_id}        → {paid, status, message, ...}
+     {action:"vies",   vat, country}     → {key, valid, name, address, checked_at, request_id}
+                                           | 503 {error:"vies_unavailable"}
+
+   ДДС се смята според заявителя от стъпка 5 — виж vatFor() по-долу.
+   VIES: REST услугата на Европейската комисия (check-vat-number), с
+   ДДС номера на дружеството като запитващ, за да се получи номер на
+   консултация. Тайна VIES_REQUESTER (по желание, по подразбиране
+   BG208978671) го сменя.
 
    Обратно известие от банката (GET или POST, без жетон):
      ?callback=1&mdOrder=…&orderNumber=…&operation=…&status=…&checksum=…
@@ -61,15 +71,134 @@ const ROUTES = {
 const SERVICE: Record<string, number> = { bg_nat: 295, eutm: 395, madrid: 395 };
 const SEARCH_FEE = 120;
 const MONITOR: Record<string, number> = { m6: 600, y1: 1000 };
-const VAT = 0.2;
+
+/* ——— ДДС според клиента (огледало на vatInfo() в index.html) ————————
+   Клиентът е заявителят от стъпка 5. Мястото на изпълнение на правните
+   услуги зависи от това дали е данъчно задължено лице и къде е установен:
+     България                                  → 20%  (чл. 21, ал. 1 и 2)
+     дружество от ЕС с валиден ДДС номер (VIES) → 0%   обратно начисляване (чл. 21, ал. 2)
+     физическо лице или дружество без валиден
+       ДДС номер от друга държава от ЕС         → 20%  (чл. 21, ал. 1)
+     дружество извън ЕС                         → 0%   (чл. 21, ал. 2)
+     физическо лице извън ЕС                    → 0%   (чл. 21, ал. 5, т. 2, б. „в“)
+   ДДС номерът се проверява във VIES тук, при всяко започване на плащане —
+   отметка „валиден“ от браузъра не се приема. Резултатът с номера на
+   консултацията остава в breakdown, който след плащането не се променя. */
+const EU = ["AT","BE","BG","HR","CY","CZ","DK","EE","FI","FR","DE","GR","HU","IE","IT",
+            "LV","LT","LU","MT","NL","PL","PT","RO","SK","SI","ES","SE"];
+const VIES_URL = "https://ec.europa.eu/taxation_customs/vies/rest-api/check-vat-number";
+const VIES_REQUESTER = (Deno.env.get("VIES_REQUESTER") ?? "BG208978671").trim().toUpperCase();
+
+type Vies = { key: string; valid: boolean; name: string; address: string;
+              request_date: string; request_id: string | null };
+type Vat = {
+  code: "bg" | "eu_b2b" | "eu_b2c" | "non_eu_b2b" | "non_eu_b2c";
+  rate: number;                 // 0 или 20
+  basis: string;                // основание за фактурата
+  client: { kind: string; country: string; name: string; id: string; vat_id: string | null };
+  vies?: Vies | null;
+};
+
+/* „de 123 456 789“, „EL-094…“, „123456789“ (държавата от седалището) → {cc, num, key}. */
+function vatIdParse(raw: unknown, country: string) {
+  let s = String(raw ?? "").toUpperCase().replace(/[\s.\-\/_,]/g, "");
+  if (!s) return null;
+  let cc = country;
+  const m = s.match(/^([A-Z]{2})(.+)$/);
+  if (m) {
+    const p = m[1] === "EL" ? "GR" : m[1];
+    if (EU.includes(p)) { cc = p; s = m[2]; }
+  }
+  if (!/^[0-9A-Z+*]{2,14}$/.test(s)) return null;
+  return { cc, num: s, key: (cc === "GR" ? "EL" : cc) + s };
+}
+
+class ViesDown extends Error {}
+
+async function viesCall(key: string, requester: boolean) {
+  const body: Record<string, string> = { countryCode: key.slice(0, 2), vatNumber: key.slice(2) };
+  if (requester && VIES_REQUESTER.length > 4) {
+    body.requesterMemberStateCode = VIES_REQUESTER.slice(0, 2);
+    body.requesterNumber = VIES_REQUESTER.slice(2);
+  }
+  const r = await fetch(VIES_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(12000),
+  });
+  let j: any = null;
+  try { j = await r.json(); } catch { /* празен отговор */ }
+  return { ok: r.ok, j };
+}
+const viesErr = (j: any) =>
+  String((j && (j.userError || (Array.isArray(j.errorWrappers) && j.errorWrappers[0]?.error))) || "");
+
+/* Проверка във VIES. Невалиден номер → valid:false. VIES не отговаря → ViesDown. */
+async function viesCheck(key: string): Promise<Vies> {
+  let res;
+  try {
+    res = await viesCall(key, true);
+    /* Номерът на запитващия не се приема (напр. още няма регистрация) —
+       проверката се прави без него, само без номер на консултация. */
+    if (/REQUESTER/i.test(viesErr(res.j))) res = await viesCall(key, false);
+  } catch (e) { throw new ViesDown(String(e)); }
+  const j = res.j || {};
+  const err = viesErr(j);
+  if (typeof j.valid !== "boolean") {
+    if (/^INVALID(_INPUT)?$/.test(err)) {
+      return { key, valid: false, name: "", address: "", request_date: new Date().toISOString(), request_id: null };
+    }
+    throw new ViesDown(err || `HTTP ${res.ok ? 200 : "error"}`);
+  }
+  const clean = (x: unknown) => { const s = String(x ?? "").trim(); return s === "---" ? "" : s.slice(0, 300); };
+  return {
+    key, valid: j.valid === true,
+    name: clean(j.name), address: clean(j.address),
+    request_date: String(j.requestDate ?? new Date().toISOString()),
+    request_id: j.requestIdentifier ? String(j.requestIdentifier) : null,
+  };
+}
+
+async function vatFor(st: Record<string, any>): Promise<Vat> {
+  const a = (st && typeof st.applicant === "object" && st.applicant) || {};
+  const country = String(a.country || "BG").toUpperCase();
+  const legal = a.kind !== "natural";
+  const client = {
+    kind: legal ? "legal" : "natural", country,
+    name: String(a.name ?? "").trim().slice(0, 200),
+    id: String(a.id ?? "").trim().slice(0, 40),
+    vat_id: String(a.vat ?? "").trim().slice(0, 30) || null,
+  };
+  if (country === "BG") return { code: "bg", rate: 20, basis: "чл. 21, ал. 1 и ал. 2 ЗДДС", client };
+  if (!EU.includes(country)) {
+    /* Дружествата извън ЕС посочват данъчния си номер като идентификатор (стъпка 5). */
+    if (legal && !client.vat_id) client.vat_id = client.id || null;
+    return legal
+      ? { code: "non_eu_b2b", rate: 0, basis: "чл. 21, ал. 2 ЗДДС — място на изпълнение извън ЕС", client }
+      : { code: "non_eu_b2c", rate: 0, basis: "чл. 21, ал. 5, т. 2, б. „в“ ЗДДС — място на изпълнение извън ЕС", client };
+  }
+  const v = legal ? vatIdParse(a.vat, country) : null;
+  if (v && v.cc !== "BG") {
+    const r = await viesCheck(v.key);
+    client.vat_id = v.key;
+    if (r.valid) {
+      return { code: "eu_b2b", rate: 0, basis: "чл. 21, ал. 2 ЗДДС — обратно начисляване (чл. 196 от Директива 2006/112/ЕО)", client, vies: r };
+    }
+    return { code: "eu_b2c", rate: 20, basis: "чл. 21, ал. 1 ЗДДС — ДДС номерът не е валиден във VIES", client, vies: r };
+  }
+  return { code: "eu_b2c", rate: 20, basis: "чл. 21, ал. 1 ЗДДС", client };
+}
 
 type Breakdown = {
   route: string; classes: number; service: number; search: number; monitor: number;
-  net: number; vat: number; official: number; official_currency: string;
+  net: number; vat: number; vat_rate: number; vat_code: string; vat_basis: string;
+  client: Vat["client"]; vies: Vies | null;
+  official: number; official_currency: string;
   total_eur: number;
 };
 
-function price(st: Record<string, any>): Breakdown | null {
+function price(st: Record<string, any>, tax: Vat): Breakdown | null {
   const route = String(st.route ?? "");
   if (!(route in SERVICE)) return null;
   const terms = Array.isArray(st.terms) ? st.terms : [];
@@ -83,11 +212,13 @@ function price(st: Record<string, any>): Breakdown | null {
   const search  = st.search === "full" ? SEARCH_FEE : 0;
   const monitor = st.monitor && MONITOR[st.monitor] ? MONITOR[st.monitor] : 0;
   const net = service + search + monitor;
-  const vat = net * VAT;
+  const vat = net * tax.rate / 100;
   /* При Мадрид таксата на СОИС не се плаща сега — само възнаграждението. */
   const total = (route === "madrid" ? 0 : official) + net + vat;
   const c = (x: number) => Math.round(x * 100) / 100;
   return { route, classes: n, service, search, monitor, net: c(net), vat: c(vat),
+           vat_rate: tax.rate, vat_code: tax.code, vat_basis: tax.basis,
+           client: tax.client, vies: tax.vies ?? null,
            official: c(official), official_currency: cur, total_eur: c(total) };
 }
 
@@ -230,21 +361,25 @@ const OFFICE_NAME: Record<string, string> = {
 };
 const MONITOR_NAME: Record<string, string> = { m6: "6 месеца", y1: "1 година" };
 const r2 = (x: number) => Math.round(x * 100) / 100;
+const viesHits = new Map<string, number[]>();   // до 20 проверки за 10 минути на потребител
 
 /* Редовете на документа от записаната при плащането калкулация.
    Цените в NAPdesk са С ДДС. Държавната такса се събира от името на
-   клиента и е с vat_rate 0 (група „А“) — да се потвърди със счетоводителя. */
+   клиента и е с vat_rate 0 (група „А“) — да се потвърди със счетоводителя.
+   Услугите са с vat_rate от калкулацията: 20, или 0 при обратно начисляване
+   и при клиент извън ЕС. Поръчки отпреди полето vat_rate са с 20.        */
 function napdeskLines(o: any) {
   const br: Breakdown = o.breakdown;
+  const rate = typeof br.vat_rate === "number" ? br.vat_rate : 20;
   const lines: any[] = [];
   const add = (name: string, net: number, vat_rate: number) => {
     if (net > 0) lines.push({ name, quantity: 1, unit_price: r2(vat_rate ? net * (1 + vat_rate / 100) : net), vat_rate });
   };
-  add(`Заявяване на марка — ${ROUTE_NAME[br.route] ?? br.route}: адвокатско възнаграждение`, br.service, 20);
-  add("Проучване за сходни по-ранни марки", br.search, 20);
+  add(`Заявяване на марка — ${ROUTE_NAME[br.route] ?? br.route}: адвокатско възнаграждение`, br.service, rate);
+  add("Проучване за сходни по-ранни марки", br.search, rate);
   if (br.monitor) {
     const per = Object.entries(MONITOR).find(([, v]) => v === br.monitor)?.[0] ?? "";
-    add(`Наблюдение на марката${MONITOR_NAME[per] ? " — " + MONITOR_NAME[per] : ""}`, br.monitor, 20);
+    add(`Наблюдение на марката${MONITOR_NAME[per] ? " — " + MONITOR_NAME[per] : ""}`, br.monitor, rate);
   }
   if (br.route !== "madrid") add(`Държавна такса — ${OFFICE_NAME[br.route] ?? ""} (от името на клиента)`, br.official, 0);
   return lines;
@@ -552,6 +687,25 @@ Deno.serve(async (req) => {
       return json({ env: ENV, gateway: GATEWAY, user: DSK_USER, errorCode: j.errorCode ?? null, errorMessage: j.errorMessage ?? null, napdesk: nd });
     } catch (e) { return json({ env: ENV, gateway: GATEWAY, error: String(e) }, 502); }
   }
+
+  /* Проверка на ДДС номер във VIES за стъпка 5 — само за показване.
+     Сумата за банката се смята от нова проверка при „start“.           */
+  if (b.action === "vies") {
+    const now = Date.now();
+    const hits = (viesHits.get(me.id) ?? []).filter((t) => now - t < 600_000);
+    if (hits.length >= 20) return json({ error: "too_many" }, 429);
+    hits.push(now); viesHits.set(me.id, hits);
+    const v = vatIdParse(b.vat, String(b.country ?? "").toUpperCase());
+    if (!v) return json({ error: "format" }, 422);
+    try {
+      const r = await viesCheck(v.key);
+      return json({ key: v.key, valid: r.valid, name: r.name, address: r.address,
+                    checked_at: r.request_date, request_id: r.request_id });
+    } catch (e) {
+      console.error("vies", v.key, e);
+      return json({ key: v.key, error: "vies_unavailable" }, 503);
+    }
+  }
   const matterId = String(b.matter_id ?? "");
   if (!/^[0-9a-f-]{36}$/i.test(matterId)) return json({ error: "matter" }, 422);
 
@@ -586,9 +740,23 @@ Deno.serve(async (req) => {
       const recent = orders.filter((o) => Date.now() - Date.parse(o.created_at) < 3600_000).length;
       if (recent >= 5) return json({ error: "too_many" }, 429);
 
-      const br = price(m.step_state || {});
+      let tax: Vat;
+      try { tax = await vatFor(m.step_state || {}); }
+      catch (e) {
+        if (e instanceof ViesDown) { console.error("vies at start", e); return json({ error: "vies_unavailable" }, 503); }
+        throw e;
+      }
+      const br = price(m.step_state || {}, tax);
       if (!br) return json({ error: "price" }, 422);
       if (br.total_eur <= 0) return json({ error: "price" }, 422);
+      /* Страницата казва каква сума е показала. Ако сървърът стигне до друга
+         (обикновено защото VIES даде друг отговор), поръчка не се регистрира —
+         клиентът вижда новата сума и потвърждава отново. Стара страница без
+         „expect“ минава, както досега.                                     */
+      if (typeof b.expect === "number" && Math.abs(b.expect - br.total_eur) > 0.005) {
+        return json({ error: "price_changed", total: br.total_eur, vat_rate: br.vat_rate,
+                      vat_code: br.vat_code, vies: br.vies }, 409);
+      }
       if (br.total_eur > MAX_EUR) return json({ error: "over_limit", total: br.total_eur }, 422);
       const amountMinor = Math.round(br.total_eur * 100);
 
