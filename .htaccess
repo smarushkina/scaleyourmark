@@ -24,6 +24,28 @@
   </FilesMatch>
 </IfModule>
 
+# ——— Защитни заглавия ————————————————————————————————————————————————
+# Content-Security-Policy казва на браузъра откъде може да се зарежда код,
+# стилове и данни. Всичко извън списъка се спира — така вмъкнат чужд скрипт
+# не може да се изпълни, нито да изпрати данни другаде.
+#
+# ВАЖНО при промени: нова външна услуга (аналитика, реклама, видео, карта)
+# няма да тръгне, докато адресът ѝ не се добави тук. Вграден скрипт или
+# onclick="…" в разметката също се спира; сглобяването (build/prerender.mjs)
+# проверява за това и спира качването.
+#   sha256-MhtPZ…  е onload="this.media='all'" на връзката към Google Fonts.
+#   style-src 'unsafe-inline'  е нужно заради style="…" в страниците.
+#
+# HSTS: браузърът помни 180 дни, че сайтът е само по https.
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net/npm/@supabase/ 'unsafe-hashes' 'sha256-MhtPZXr7+LpJUY5qtMutB+qWfQtMaPccfe7QXtCcEYc='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://shxfpymoydvvkssnoujq.supabase.co; connect-src 'self' https://shxfpymoydvvkssnoujq.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+  Header always set Strict-Transport-Security "max-age=15552000"
+</IfModule>
+
 # ——— SEO: един адрес за всяка страница ———————————————————————————————
 # Всяка страница съществува само на https://scaleyourmark.com/… .
 # http:// и www. пренасочват постоянно (301) към него, за да не делят

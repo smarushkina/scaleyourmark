@@ -9,17 +9,17 @@
 // Всяка заявка носи Authorization: Bearer <жетона на сесията>. Функцията
 // го проверява срещу Supabase Auth — без валиден потребител няма отговор.
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-key',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-};
-
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: { ...CORS, 'Content-Type': 'application/json' },
-  });
+// Само страниците на сайта могат да четат отговора — както в останалите функции.
+const ALLOWED = ['https://scaleyourmark.com', 'https://www.scaleyourmark.com'];
+function cors(origin: string | null) {
+  const o = origin && ALLOWED.includes(origin) ? origin : ALLOWED[0];
+  return {
+    'Access-Control-Allow-Origin': o,
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  };
+}
 
 const ENV = (Deno.env.get('EUIPO_ENV') || 'sandbox').trim().toLowerCase();
 const CLIENT_ID = (Deno.env.get('EUIPO_CLIENT_ID') || '').trim();
@@ -204,7 +204,11 @@ async function requireUser(req: Request): Promise<string | null> {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  const H = cors(req.headers.get('origin'));
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { ...H, 'Content-Type': 'application/json' } });
+
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: H });
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
 
   const userId = await requireUser(req);

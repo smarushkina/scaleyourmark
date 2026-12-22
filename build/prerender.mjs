@@ -100,7 +100,7 @@ function asset(buf, ext) {
   return name;
 }
 function optimize(html) {
-  html = html.replace(/<script src="(https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase[^"]+)"><\/script>/, '<script src="$1" defer></script>');
+  html = html.replace(/<script src="(https:\/\/cdn\.jsdelivr\.net\/npm\/@supabase[^"]+)"([^>]*)><\/script>/, '<script src="$1"$2 defer></script>');
   // най-големият вграден скрипт (без type) е кодът на сайта
   let best = null;
   for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) if (!best || m[1].length > best[1].length) best = m;
@@ -112,6 +112,30 @@ function optimize(html) {
     (_, t, b64) => `src="${asset(Buffer.from(b64, 'base64'), t === 'jpeg' ? 'jpg' : t)}"`);
   html = html.replace(/<img class="brandlogo" /g, '<img class="brandlogo" width="441" height="71" ');
   return html;
+}
+
+/* ---- съвместимост със защитните заглавия ----
+ * .htaccess забранява вградени скриптове и on…="…" освен изрично разрешените
+ * с отпечатък. Ако такъв се появи в страниците, в браузъра той просто няма да
+ * се изпълни — затова се хваща тук, преди качването. */
+const CSP = (readFileSync(join(ROOT, '.htaccess'), 'utf8').match(/Content-Security-Policy "([^"]+)"/) || [])[1] || '';
+const SCRIPT_SRC = (CSP.match(/script-src ([^;]+)/) || [])[1]?.split(/\s+/) || [];
+function cspProblems(html) {
+  const out = [];
+  const ok = s => SCRIPT_SRC.includes(`'sha256-${createHash('sha256').update(s, 'utf8').digest('base64')}'`);
+  const doc = new JSDOM(html).window.document;        // без изпълнение на скриптове
+  for (const s of doc.querySelectorAll('script')) {
+    if (s.type && !/javascript|module/.test(s.type)) continue;
+    if (!s.src) { if (!ok(s.textContent)) out.push(`CSP: вграден скрипт „${s.textContent.trim().slice(0, 60)}“`); continue }
+    const src = s.getAttribute('src');
+    if (/^https?:/.test(src)) {
+      if (!SCRIPT_SRC.some(x => x.startsWith('https:') && src.startsWith(x))) out.push(`CSP: непозволен адрес на скрипт ${src}`);
+      if (!s.getAttribute('integrity')) out.push(`външен скрипт без integrity: ${src}`);
+    }
+  }
+  for (const el of doc.querySelectorAll('*')) for (const a of el.attributes)
+    if (/^on/.test(a.name) && !ok(a.value)) out.push(`CSP: ${a.name}="${a.value.slice(0, 60)}"`);
+  return out;
 }
 
 function write(rel, content) {
@@ -135,7 +159,7 @@ let failed = 0;
 for (const r of routes) {
   const { html, info } = render(r.path);
   const want = SITE + r.path;
-  const problems = [...info.errors];
+  const problems = [...info.errors, ...cspProblems(html)];
   if (info.canonical !== want) problems.push(`canonical ${info.canonical} ≠ ${want}`);
   if (info.lang !== r.lang) problems.push(`lang ${info.lang} ≠ ${r.lang}`);
   if (r.index && info.h1 !== 1) problems.push(`${info.h1} заглавия h1`);
