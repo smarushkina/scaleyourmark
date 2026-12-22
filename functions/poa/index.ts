@@ -192,24 +192,21 @@ Deno.serve(async (req) => {
     if (!/^data:image\/png;base64,[A-Za-z0-9+/=]{200,}$/.test(sigPng)) return json({ error: "signature" }, 422);
 
     const hash = await sha256hex(matterId + ":" + code);
-    const found = await rows(
-      `poa_sign_codes?select=id,expires_at,used_at,attempts&matter_id=eq.${matterId}&code_hash=eq.${hash}&limit=1`,
-    );
-    const rec = found[0];
-    if (!rec) {
-      const open = await rows(
-        `poa_sign_codes?select=id,attempts&matter_id=eq.${matterId}&used_at=is.null&order=created_at.desc&limit=1`,
-      );
-      if (open[0]) {
-        await db(`poa_sign_codes?id=eq.${open[0].id}`, {
-          method: "PATCH", body: JSON.stringify({ attempts: (open[0].attempts || 0) + 1 }),
-        });
-      }
+    /* Важи само последният изпратен код. Иначе грешните опити се брояха срещу
+       новия код, а по-стар и още валиден код можеше да се налучква без лимит. */
+    const rec = (await rows(
+      `poa_sign_codes?select=id,code_hash,expires_at,used_at,attempts&matter_id=eq.${matterId}&order=created_at.desc&limit=1`,
+    ))[0];
+    if (!rec) return json({ error: "code" }, 403);
+    if ((rec.attempts || 0) >= 5) return json({ error: "code" }, 403);
+    if (rec.code_hash !== hash) {
+      await db(`poa_sign_codes?id=eq.${rec.id}`, {
+        method: "PATCH", body: JSON.stringify({ attempts: (rec.attempts || 0) + 1 }),
+      });
       return json({ error: "code" }, 403);
     }
     if (rec.used_at) return json({ error: "code_used" }, 403);
     if (Date.parse(rec.expires_at) < Date.now()) return json({ error: "code_expired" }, 403);
-    if ((rec.attempts || 0) >= 5) return json({ error: "code" }, 403);
 
     const signedAt = new Date().toISOString();
     const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim();
