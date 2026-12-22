@@ -34,8 +34,18 @@ function cors(origin: string | null) {
 }
 
 const esc = (s: string) =>
-  String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const clean = (s: unknown, max: number) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+
+/* Шестцифрен код от криптографски генератор. Math.random() е предвидим и не
+   бива да се ползва за код, с който се полага подпис. Числата над най-голямото
+   кратно на 900000 се отхвърлят, за да са всички кодове еднакво вероятни.   */
+function signCode(): string {
+  const limit = Math.floor(0x100000000 / 900000) * 900000;
+  const n = new Uint32Array(1);
+  do { crypto.getRandomValues(n); } while (n[0] >= limit);
+  return String(100000 + (n[0] % 900000));
+}
 
 async function sha256hex(s: string | Uint8Array) {
   const data = typeof s === "string" ? new TextEncoder().encode(s) : s;
@@ -137,7 +147,7 @@ Deno.serve(async (req) => {
       Date.now() - Date.parse(r.created_at) < 60 * 60 * 1000).length;
     if (lastHour >= 10) return json({ error: "too_many" }, 429);
 
-    const code = String(Math.floor(100000 + Math.random() * 900000));
+    const code = signCode();
     const hash = await sha256hex(matterId + ":" + code);
     const ins = await db("poa_sign_codes", {
       method: "POST",
@@ -182,24 +192,21 @@ Deno.serve(async (req) => {
     if (!/^data:image\/png;base64,[A-Za-z0-9+/=]{200,}$/.test(sigPng)) return json({ error: "signature" }, 422);
 
     const hash = await sha256hex(matterId + ":" + code);
-    const found = await rows(
-      `poa_sign_codes?select=id,expires_at,used_at,attempts&matter_id=eq.${matterId}&code_hash=eq.${hash}&limit=1`,
-    );
-    const rec = found[0];
-    if (!rec) {
-      const open = await rows(
-        `poa_sign_codes?select=id,attempts&matter_id=eq.${matterId}&used_at=is.null&order=created_at.desc&limit=1`,
-      );
-      if (open[0]) {
-        await db(`poa_sign_codes?id=eq.${open[0].id}`, {
-          method: "PATCH", body: JSON.stringify({ attempts: (open[0].attempts || 0) + 1 }),
-        });
-      }
+    /* Важи само последният изпратен код. Иначе грешните опити се брояха срещу
+       новия код, а по-стар и още валиден код можеше да се налучква без лимит. */
+    const rec = (await rows(
+      `poa_sign_codes?select=id,code_hash,expires_at,used_at,attempts&matter_id=eq.${matterId}&order=created_at.desc&limit=1`,
+    ))[0];
+    if (!rec) return json({ error: "code" }, 403);
+    if ((rec.attempts || 0) >= 5) return json({ error: "code" }, 403);
+    if (rec.code_hash !== hash) {
+      await db(`poa_sign_codes?id=eq.${rec.id}`, {
+        method: "PATCH", body: JSON.stringify({ attempts: (rec.attempts || 0) + 1 }),
+      });
       return json({ error: "code" }, 403);
     }
     if (rec.used_at) return json({ error: "code_used" }, 403);
     if (Date.parse(rec.expires_at) < Date.now()) return json({ error: "code_expired" }, 403);
-    if ((rec.attempts || 0) >= 5) return json({ error: "code" }, 403);
 
     const signedAt = new Date().toISOString();
     const ip = (req.headers.get("x-forwarded-for") || "").split(",")[0].trim();

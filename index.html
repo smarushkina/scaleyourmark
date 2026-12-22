@@ -34,7 +34,7 @@ img{max-width:100%}
 </style>
 </head>
 <body>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js" integrity="sha384-KX6Y/AMIv9qA8TLCDul2JatZWeyrJVgj3Xu/0r30Nr05xO8md1+wHAgtdsRV9LoE" crossorigin="anonymous"></script>
 <style>
 :root{
   /* --- ScaleYourMark brand --- */
@@ -1439,7 +1439,7 @@ const money0=(v,c)=>money(v,c,0);
 const searchFee=()=>'+'+money(SEARCH_FEE,'EUR');
 
 const app=document.getElementById('app');
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ---------- профили ----------------------------------------------------
    Ако библиотеката на Supabase е налична и проектът се вижда от браузъра,
