@@ -60,7 +60,8 @@ begin
       execute format('select count(*) from %I.%I', r.s, r.t) into cnt;
       perform set_config('role', 'none', true);
       insert into sec_report ("оценка","проверка","обект","подробности") values (
-        case when cnt = 0 then '✓' else '✗' end, '3. Анонимен посетител', r.s||'.'||r.t, 'видими редове: '||cnt);
+        case when cnt = 0 or r.t in ('fee_schedule','hdb_terms') then '✓' else '✗' end, '3. Анонимен посетител', r.s||'.'||r.t,
+        'видими редове: '||cnt||case when r.t in ('fee_schedule','hdb_terms') then ' (публичен справочник)' else '' end);
     exception when insufficient_privilege then
       insert into sec_report ("оценка","проверка","обект","подробности") values ('✓','3. Анонимен посетител', r.s||'.'||r.t, 'няма достъп');
     when others then
@@ -128,9 +129,10 @@ begin
   end if;
   insert into sec_report ("оценка","проверка","обект","подробности")
     select case when f.err = 'няма достъп' then '✓' when f.err is not null then '⚠'
-                when f.alien > 0 then '✗' when not f.mapped and f.seen > 0 then '⚠' else '✓' end,
+                when f.alien > 0 then '✗' when not f.mapped and f.seen > 0 and f.obj not in ('app.fee_schedule','app.hdb_terms') then '⚠' else '✓' end,
            '4. Клиент вижда чужди редове', f.obj,
            case when f.err is not null then f.err
+                when f.obj in ('app.fee_schedule','app.hdb_terms') then 'публичен справочник'
                 when not f.mapped then 'видими редове: '||f.seen||' (таблицата няма собственик на реда — преценете дали са за клиенти)'
                 else 'чужди: '||f.alien||', свои: '||(f.seen - f.alien) end
       from sec_foreign f order by f.obj;
