@@ -1162,6 +1162,11 @@ const STATUS={
  draft:{bg:'чернова',en:'draft',cls:'v'},
  received:{bg:'получена',en:'received',cls:'v'},
  review:{bg:'в преглед от адвокат',en:'in review',cls:'v'},
+ in_review:{bg:'в преглед от адвокат',en:'in review',cls:'v'},
+ published:{bg:'публикувана',en:'published',cls:'t'},
+ opposed:{bg:'в опозиция',en:'opposed',cls:'a'},
+ declined:{bg:'отказана',en:'declined',cls:'a'},
+ abandoned:{bg:'изоставена',en:'abandoned',cls:'a'},
  returned:{bg:'върната за корекция',en:'returned for correction',cls:'a'},
  ready:{bg:'готова за подаване',en:'ready to file',cls:'t'},
  filed:{bg:'подадена във ведомството',en:'filed',cls:'t'},
@@ -1652,7 +1657,7 @@ async function signOut(){
     Тя остава на сървъра и се връща при следващ вход. */
  if(saved && remote){ state=JSON.parse(JSON.stringify(BLANK)); matterOk=false; saveLocal(); }
  if(remote && sb){ sb.auth.signOut().catch(()=>{}) }
- auth=null; matterMsgs=[]; ownIds=null; msgRef=null; msgText=''; msgNote=null; matters=null; mattersAsked=false;
+ auth=null; matterMsgs=[]; ownIds=null; adm=null; admAsked=false; acq=null; acqAsked=false; clients=null; clientsAsked=false; msgRef=null; msgText=''; msgNote=null; matters=null; mattersAsked=false;
  saveAuth(null); authTab='login'; authMsg=null; go('acct');
 }
 
@@ -2233,7 +2238,7 @@ async function restoreDraft(){
  if(!(state.status==='draft' && draftHasContent()) && !(state.status && state.status!=='draft')){
    try{
      const {data}=await jwtRetry(()=>sb.from('matters').select('id,ref,status,step_state,updated_at')
-       .eq('user_id',auth.id).eq('status','draft').order('updated_at',{ascending:false}).limit(1));
+       .eq('user_id',auth.id).eq('status','draft').is('deleted_at',null).order('updated_at',{ascending:false}).limit(1));
      const d=data&&data[0];
      if(d && d.step_state){
        const st=JSON.parse(JSON.stringify(BLANK));
@@ -2658,7 +2663,7 @@ async function loadAcq(){
  if(!remote || !sb || !auth || !isAdmin()) return;
  acqAsked = true;
  const {data,error} = await sb.from('matters')
-   .select('status,route,src_source,src_medium,src_campaign');
+   .select('status,route,src_source,src_medium,src_campaign').is('deleted_at',null);
  acq = error ? [] : (data||[]);
  if(error) syncErr(error);
  render();
@@ -3091,7 +3096,7 @@ function chrome(){
    <a href="${hrefFor('terms')}" data-p="terms">${lang==='bg'?'Общи условия':'Terms and Conditions'}</a><a href="${hrefFor('privacy')}" data-p="privacy">${lang==='bg'?'Поверителност':'Privacy Policy'}</a><a href="${hrefFor('cookies')}" data-p="cookies">${lang==='bg'?'Бисквитки':'Cookie Policy'}</a></div>`;
  document.getElementById('foot').querySelectorAll('a[data-p]').forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.p)});
 }
-function go(p){ closeNav(); pwNotice=null; newsId=null; if(p!=='guides') guideStep=0;if(p==='office'&&!isAdmin())p='acct'; page=p;closeDrawer();window.scrollTo({top:0,behavior:'instant'});render()}
+function go(p){ if(p==='office') admAsked=false; closeNav(); pwNotice=null; newsId=null; if(p!=='guides') guideStep=0;if(p==='office'&&!isAdmin())p='acct'; page=p;closeDrawer();window.scrollTo({top:0,behavior:'instant'});render()}
 /* При пре-рисуване на същата стъпка се пази докъде е превъртял човекът.
    Иначе всяко натискане на бутон го връща в началото на пълномощното. */
 let renderKey='';
@@ -3099,6 +3104,7 @@ function render(){if((page==='office'||page==='dossier')&&!isAdmin())page='acct'
  if(page==='file') poaCheckFresh();
  if((page==='acct'||page==='office')&&remote&&auth&&!mattersAsked){loadMatters()}
  if(page==='office'&&remote&&auth&&isAdmin()&&!acqAsked){loadAcq()}
+ if(page==='office'&&remote&&auth&&isAdmin()&&!admAsked){loadAdm()}
  if(page==='office'&&remote&&auth&&isAdmin()&&!clientsAsked){loadClients()}
  const key=page+'|'+state.step+'|'+guideStep+'|'+newsId;
  const sb=app.querySelector('.stepbody'), sh=app.querySelector('#poasheet'), sg=app.querySelector('#sugg');
@@ -6255,16 +6261,6 @@ hr{border:0;border-top:1px solid #d9d4c8;margin:20px 0}
 </style></head><body>${poaHtml(opts)}</body></html>`;
 }
 
-function clientCell(m){
- if(!isAdmin()) return '';
- if(clients===null) return `<span class="quiet">…</span>`;
- const c=clients[m.id];
- if(!c) return `<span class="quiet">—</span>`;
- return `<div style="min-width:168px"><strong style="font-size:14px">${esc(c.name||'—')}</strong>
-   <div class="quiet" style="font-size:12.5px;word-break:break-all">${esc(c.email||'')}</div>
-   ${c.phone?`<div class="quiet" style="font-size:12.5px">${esc(c.phone)}</div>`:''}</div>`;
-}
-
 /* Какво е попълнил клиентът дотук. Чете се от step_state, който пътува с
    всеки ред на my_matters — затова не се прави нова заявка към базата. */
 const SEARCHLBL={none:{bg:'не е възложено',en:'not commissioned'},
@@ -6352,55 +6348,306 @@ function openPeek(id){
  if(x)x.onclick=closeDrawer; if(y)y.onclick=closeDrawer;
 }
 
-function officeRows(){
- const cell=t=>`<td colspan="7" style="padding-left:22px" class="quiet">${t}</td>`;
- if(!remote) return `<tr>${cell(lang==='bg'
-   ?'Тази страница не вижда сървъра, затова панелът е празен.'
-   :'This page cannot see the server, so the panel is empty.')}</tr>`;
- if(matters===null) return `<tr>${cell(lang==='bg'?'Зареждаме…':'Loading…')}</tr>`;
- if(!matters.length) return `<tr>${cell(lang==='bg'?'Още няма преписки.':'No matters yet.')}</tr>`;
- return matters.map(m=>{
-  const st=STATUS[m.status]||STATUS.draft;
-  const sub=m.status==='draft'
-    ? (lang==='bg'?'чернова, стъпка ':'draft, step ')+(m.current_step||1)+'/9 · '+esc(m.ref)
-    : esc(m.ref);
-  return `<tr><td style="padding-left:22px">
-    <strong>${esc(m.mark_text||(lang==='bg'?'(без словен елемент)':'(no word element)'))}</strong>
-    <div class="quiet num">${sub}</div></td>
-   <td>${clientCell(m)}</td>
-   <td class="num">${ROUTES[m.route]?ROUTES[m.route].code:esc(m.route)}</td>
-   <td class="num">${m.class_count||'—'}</td>
-   <td><span class="tag ${st.cls}">${esc(L(st))}</span>${
-      m.open_flags?` <span class="tag a">${m.open_flags} ${lang==='bg'?'за поправка':'to fix'}</span>`:''}</td>
-   <td class="quiet">${m.locked_at?esc(dts(m.locked_at)):'—'}</td>
-   <td class="r" style="padding-right:22px;white-space:nowrap">${m.status==='draft'
-     ? `<button class="btn btn-ghost peekbtn" data-peek="${esc(m.id)}">${lang==='bg'?'Преглед':'Preview'}</button>`
-     : `<button class="btn btn-ghost peekbtn" data-peek="${esc(m.id)}" style="margin-right:6px">${lang==='bg'?'Преглед':'Preview'}</button><button class="btn btn-ghost dossbtn" data-dossier="${esc(m.id)}">${lang==='bg'?'Досие':'File'}</button>`}</td></tr>`;
- }).join('');
+/* ---------- панел: списък, светофар, търсене, редакция, статистика ------
+   Данните идват наведнъж от app.admin_matters() (само за адвокат). Търсенето
+   и филтрите работят в браузъра и сменят само списъка и статистиката, без
+   render() — иначе полето за търсене губи фокуса при всяка буква.          */
+let adm=null, admAsked=false, admErr=null;
+let admF={q:'',tl:'',route:'',status:'',kind:'',from:'',to:'',del:false,sort:'new',group:'route'};
+const T2=(bg,en)=>lang==='bg'?bg:en;
+const TL={red:{c:'#B3261E',bg:'Непълна',en:'Incomplete'},
+          yellow:{c:'#E0A100',bg:'Пълна, неплатена',en:'Complete, unpaid'},
+          green:{c:'#1E8E4E',bg:'Подадена и платена',en:'Submitted and paid'}};
+const DBSTATUS={draft:{bg:'чернова',en:'draft'},awaiting_signature:{bg:'чака подпис',en:'awaiting signature'},
+ awaiting_payment:{bg:'чака плащане',en:'awaiting payment'},received:{bg:'получена',en:'received'},
+ in_review:{bg:'в преглед от адвокат',en:'in review'},returned:{bg:'върната за корекция',en:'returned for correction'},
+ ready:{bg:'готова за подаване',en:'ready to file'},filed:{bg:'подадена във ведомството',en:'filed'},
+ published:{bg:'публикувана',en:'published'},opposed:{bg:'в опозиция',en:'opposed'},
+ registered:{bg:'регистрирана',en:'registered'},declined:{bg:'отказана',en:'declined'},abandoned:{bg:'изоставена',en:'abandoned'}};
+const ADM_TO=['in_review','ready','filed','published','opposed','registered','declined','abandoned'];
+async function loadAdm(){
+ if(!remote || !sb || !auth || !isAdmin()) return;
+ admAsked=true;
+ const {data,error}=await sb.rpc('admin_matters');
+ admErr=error?(error.message||String(error)):null;
+ adm=error?[]:(data||[]).map(admPrep);
+ render();
+}
+/* Кое липсва в черновата: същата проверка, която спира и клиента. Тя чете
+   общата променлива state, затова за миг я подменяме и я връщаме. */
+function admMissing(m){
+ if(m.status==='returned') return [T2('клиентът трябва да внесе корекции','the client must make corrections')];
+ if(m.status!=='draft') return [];
+ const keep=state;
+ try{
+  const st=JSON.parse(JSON.stringify(BLANK));
+  Object.assign(st, JSON.parse(JSON.stringify(m.step_state||{})));
+  st.applicant=Object.assign({}, BLANK.applicant, st.applicant||{});
+  st.priority=Object.assign({}, BLANK.priority, st.priority||{});
+  st.route=m.route; st.status='draft';
+  if(st.img) st.img.uploaded=!!st.img.storage_key;
+  state=st; normaliseTerms();
+  return handoverBlockers(true);
+ }catch(e){ return [T2('данните не могат да се проверят','the data could not be checked')] }
+ finally{ state=keep }
+}
+function admPrep(m){
+ const ss=m.step_state||{}, live=(m.orders||[]).filter(o=>o.env==='prod');
+ m.paid=live.find(o=>o.status==='paid')||null;
+ m.refunded=!m.paid && live.some(o=>o.status==='refunded'||o.status==='reversed');
+ m.testPaid=!m.paid && (m.orders||[]).some(o=>o.env!=='prod'&&o.status==='paid');
+ m.missing=admMissing(m);
+ m.tl=m.missing.length?'red':(m.paid&&m.status!=='draft'?'green':'yellow');
+ m.ap=m.status!=='draft'&&m.applicant?Object.assign({}, ss.applicant||{}, m.applicant):(ss.applicant||{});
+ m.tt=m.terms&&m.terms.length?m.terms:(ss.terms||[]).map(x=>typeof x==='object'?x:(TERMS[x]?{c:TERMS[x].c,t:TERMS[x].bg,src:'sample',id:'sample:'+x}:null)).filter(Boolean);
+ m.cls=[...new Set(m.tt.map(t=>+t.c))].sort((a,b)=>a-b);
+ m.kind=m.mark_kind||MARK_KIND[ss.kind]||'';
+ const c=m.client||{};
+ m.hay=[m.ref,m.mark_text,ss.mark,c.name,c.email,c.phone,m.ap.name,m.ap.id,m.ap.rep,...m.tt.map(t=>t.t)].filter(Boolean).join(' \n ').toLocaleLowerCase('bg');
+ return m;
+}
+const admDay=v=>{const d=new Date(v); return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+/* skipTl: броячите на светофара се смятат без самия него, иначе другите два стават нула. */
+function admRows(skipTl){
+ const f=admF, words=f.q.toLocaleLowerCase('bg').split(/\s+/).filter(Boolean);
+ const out=(adm||[]).filter(m=>!!m.deleted_at===f.del
+  && (skipTl||!f.tl||m.tl===f.tl) && (!f.route||m.route===f.route) && (!f.status||m.status===f.status)
+  && (!f.kind||m.kind===f.kind) && (!f.from||admDay(m.created_at)>=f.from) && (!f.to||admDay(m.created_at)<=f.to)
+  && words.every(w=>m.hay.includes(w)));
+ const t=v=>Date.parse(v)||0;
+ return out.sort((a,b)=>f.sort==='old'?t(a.created_at)-t(b.created_at):f.sort==='upd'?t(b.updated_at)-t(a.updated_at)
+   :f.sort==='mark'?String(a.mark_text||'').localeCompare(String(b.mark_text||''),'bg'):t(b.created_at)-t(a.created_at));
+}
+const admDot=k=>`<span aria-hidden="true" style="display:inline-block;width:12px;height:12px;border-radius:50%;background:${TL[k].c};flex:none"></span>`;
+function admTl(m){
+ const label=m.tl==='yellow'&&m.paid?T2('Платена, още непредадена','Paid, not yet submitted'):L(TL[m.tl]);
+ const sub=m.missing.length?T2('Липсва: ','Missing: ')+m.missing.join(', '):'';
+ return `<div style="display:flex;gap:8px;align-items:center;font-weight:600;font-size:14px">${admDot(m.tl)}<span>${esc(label)}</span></div>
+  ${m.paid&&m.tl==='red'?`<div style="margin-top:4px"><span class="tag t">${T2('платена','paid')}</span></div>`:''}
+  ${m.refunded?`<div style="margin-top:4px"><span class="tag a">${T2('сумата е върната','refunded')}</span></div>`:''}
+  ${m.testPaid?`<div style="margin-top:4px"><span class="tag a">${T2('само тестово плащане','test payment only')}</span></div>`:''}
+  ${sub?`<div class="quiet" style="font-size:12.5px;margin-top:4px;max-width:260px">${esc(sub.length>150?sub.slice(0,150)+'…':sub)}</div>`:''}`;
+}
+function admListHtml(){
+ if(!remote) return `<p class="quiet pad" style="margin:0">${T2('Тази страница не вижда сървъра, затова панелът е празен.','This page cannot see the server, so the panel is empty.')}</p>`;
+ if(adm===null) return `<p class="quiet pad" style="margin:0">${T2('Зареждаме…','Loading…')}</p>`;
+ if(admErr) return `<div class="caution" style="margin:16px">${T2('Списъкът не можа да се зареди: ','The list could not be loaded: ')}${esc(admErr)}</div>`;
+ const rows=admRows();
+ if(!rows.length) return `<p class="quiet pad" style="margin:0">${T2('Няма заявки по тези критерии.','No applications match these filters.')}</p>`;
+ const B=(cls,attr,id,t)=>`<button class="btn ${cls}" ${attr}="${esc(id)}" style="padding:5px 12px;font-size:13px">${t}</button>`;
+ return `<div class="tblwrap"><table class="tbl"><thead><tr>
+   <th style="padding-left:22px">${T2('Състояние','State')}</th><th>${T2('Заявка','Application')}</th><th>${T2('Клиент','Client')}</th>
+   <th>${T2('Процедура','Procedure')}</th><th>${T2('Създадена','Created')}</th><th style="padding-right:22px">${T2('Действия','Actions')}</th></tr></thead><tbody>
+  ${rows.map(m=>{const c=m.client||{}, st=DBSTATUS[m.status];
+   return `<tr><td style="padding-left:22px">${admTl(m)}</td>
+    <td><strong>${esc(m.mark_text||(m.step_state||{}).mark||T2('(без словен елемент)','(no word element)'))}</strong>
+     <div class="quiet num">${esc(m.ref)}</div>
+     <div class="quiet" style="font-size:12.5px">${esc(st?L(st):m.status)}${m.status==='draft'?' · '+T2('стъпка ','step ')+(m.current_step||1)+'/9':''}</div>
+     ${m.deleted_at?`<div class="quiet" style="font-size:12.5px">${T2('изтрита ','deleted ')}${esc(dts(m.deleted_at))}${m.delete_reason?' · '+esc(m.delete_reason):''}</div>`:''}</td>
+    <td><div style="min-width:150px"><strong style="font-size:14px">${esc(c.name||'—')}</strong>
+     <div class="quiet" style="font-size:12.5px;word-break:break-all">${esc(c.email||'')}</div>${c.phone?`<div class="quiet" style="font-size:12.5px">${esc(c.phone)}</div>`:''}</div></td>
+    <td class="num">${ROUTES[m.route]?ROUTES[m.route].code:esc(m.route)}<div class="quiet" style="font-size:12.5px">${m.cls.length?T2('кл. ','cl. ')+m.cls.join(', '):'—'}</div></td>
+    <td class="quiet num" style="white-space:nowrap">${esc(admDay(m.created_at).split('-').reverse().join('.'))}</td>
+    <td style="padding-right:22px"><div style="display:flex;flex-wrap:wrap;gap:6px;min-width:170px">${m.deleted_at
+      ?B('btn-ghost','data-admrestore',m.id,T2('Възстановете','Restore'))
+      :B('btn-ghost','data-peek',m.id,T2('Преглед','Preview'))
+       +(m.status!=='draft'?B('btn-ghost','data-dossier',m.id,T2('Досие','File')):'')
+       +B('btn-ghost','data-admedit',m.id,T2('Редактирайте','Edit'))
+       +B('btn-quiet','data-admdel',m.id,T2('Изтрийте','Delete'))}</div></td></tr>`}).join('')}</tbody></table></div>`;
+}
+function admTlHtml(){
+ const all=admRows(true), n=k=>all.filter(m=>m.tl===k).length;
+ const b=(k,t,c)=>`<button class="btn btn-ghost" data-admtl="${k}" aria-pressed="${admF.tl===k}" style="padding:8px 14px;font-size:14px;${admF.tl===k?'border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)':''}">${k?admDot(k):''}${t} <strong class="num">${c}</strong></button>`;
+ return b('',T2('Всички','All'),all.length)+['red','yellow','green'].map(k=>b(k,esc(L(TL[k])),n(k))).join('');
+}
+/* ——— статистика ——— */
+const ADM_GROUP={
+ route:{bg:'Вид марка по територия',en:'Mark by territory',f:m=>[{bg_nat:T2('Български (национални)','Bulgarian (national)'),eutm:T2('Марка на ЕС','EU trade mark'),madrid:T2('Международни (Мадрид)','International (Madrid)')}[m.route]||m.route]},
+ month:{bg:'Месец на създаване',en:'Month created',f:m=>[admDay(m.created_at).slice(0,7)],key:1},
+ kind:{bg:'Вид на знака',en:'Kind of sign',f:m=>[m.kind&&MKIND[m.kind]?L(MKIND[m.kind]):'—']},
+ cls:{bg:'Клас по Ница',en:'Nice class',f:m=>m.cls.length?m.cls.map(c=>T2('Клас ','Class ')+String(c).padStart(2,'0')):['—']},
+ status:{bg:'Етап',en:'Stage',f:m=>[DBSTATUS[m.status]?L(DBSTATUS[m.status]):m.status]},
+ who:{bg:'Вид заявител',en:'Applicant type',f:m=>[!String(m.ap.name||'').trim()?'—':m.ap.kind==='natural'?T2('Физическо лице','Individual'):T2('Юридическо лице','Legal entity')]},
+ country:{bg:'Държава на заявителя',en:'Applicant country',f:m=>{const c=String(m.ap.country||'').trim(); if(!c||!String(m.ap.name||'').trim()) return ['—']; const x=countryOptions().find(y=>y[0]===c); return [x?x[1]:c]}},
+ extra:{bg:'Допълнителни услуги',en:'Extra services',f:m=>{const s=m.search_option==='full', o=!!MONITOR[(m.step_state||{}).monitor]; return [s&&o?T2('Проучване и мониторинг','Search and monitoring'):s?T2('Само проучване','Search only'):o?T2('Само мониторинг','Monitoring only'):T2('Без допълнителни','None')]}},
+ source:{bg:'Източник',en:'Source',f:m=>[m.source||T2('неизвестен','unknown')]}};
+const admNet=m=>m.paid?Number(m.paid.amount)-Number(m.paid.refunded||0):0;
+function admStat(){
+ const g=ADM_GROUP[admF.group], by={};
+ admRows().forEach(m=>g.f(m).forEach(k=>{const r=by[k]=by[k]||{k,n:0,red:0,yellow:0,green:0,sum:0}; r.n++; r[m.tl]++; r.sum+=admNet(m)}));
+ return Object.values(by).sort((a,b)=>g.key?String(b.k).localeCompare(a.k):b.n-a.n||String(a.k).localeCompare(b.k,'bg'));
+}
+function admStatHtml(){
+ if(!adm) return '';
+ const rows=admRows(), n=rows.length, sub=rows.filter(m=>m.status!=='draft');
+ const days=sub.filter(m=>m.locked_at).map(m=>(Date.parse(m.locked_at)-Date.parse(m.created_at))/864e5).sort((a,b)=>a-b);
+ const med=days.length?(days[(days.length-1)>>1]+days[days.length>>1])/2:null;
+ const tile=(t,v)=>`<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px"><div class="quiet" style="font-size:13px">${t}</div><div class="num" style="font-size:22px;margin-top:2px">${v}</div></div>`;
+ const st=admStat(), pc=x=>n?Math.round(x*100/n)+'%':'—';
+ return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">
+   ${tile(T2('Заявки','Applications'),n)}${tile(T2('Предадени','Submitted'),sub.length+' · '+pc(sub.length))}
+   ${tile(T2('Платени','Paid'),rows.filter(m=>m.paid).length)}${tile(T2('Получени суми, с такси и ДДС','Received, incl. fees and VAT'),money(rows.reduce((s,m)=>s+admNet(m),0),'EUR'))}
+   ${tile(T2('Дни до предаване (медиана)','Days to submission (median)'),med===null?'—':med.toLocaleString(lang==='bg'?'bg-BG':'en-GB',{maximumFractionDigits:1}))}</div>
+  <div class="tblwrap"><table class="tbl"><thead><tr><th>${esc(L(ADM_GROUP[admF.group]))}</th><th class="r">${T2('Общо','Total')}</th><th class="r">${T2('Дял','Share')}</th>
+   ${['red','yellow','green'].map(k=>`<th class="r">${esc(L(TL[k]))}</th>`).join('')}<th class="r">${T2('Получени суми','Received')}</th></tr></thead><tbody>
+   ${st.map(r=>`<tr><td>${esc(r.k)}</td><td class="r">${r.n}</td><td class="r">${pc(r.n)}</td><td class="r">${r.red}</td><td class="r">${r.yellow}</td><td class="r">${r.green}</td><td class="r">${money(r.sum,'EUR')}</td></tr>`).join('')||`<tr><td colspan="7" class="quiet">${T2('Няма данни.','No data.')}</td></tr>`}</tbody></table></div>
+  <p class="quiet" style="margin:0;font-size:13px">${T2('Статистиката следва търсенето и филтрите горе. Тестовите плащания не се броят.','The statistics follow the search and filters above. Test payments are not counted.')}${admF.group==='cls'?' '+T2('Заявка с няколко класа се брои във всеки от тях.','An application with several classes is counted in each.'):''}</p>`;
+}
+function admCsv(name,rows){
+ const cell=v=>{let s=v===null||v===undefined?'':String(v); if(/^[=+\-@\t\r]/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"'};
+ saveBlob(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}),name+'-'+admDay(new Date())+'.csv');
+}
+const admNum=v=>Number(v).toFixed(2).replace('.',lang==='bg'?',':'.');
+function admExportList(){
+ admCsv('zayavki',[[T2('Номер','Ref'),T2('Марка','Mark'),T2('Процедура','Procedure'),T2('Класове','Classes'),T2('Светофар','State'),T2('Етап','Stage'),T2('Липсва','Missing'),T2('Клиент','Client'),T2('Имейл','Email'),T2('Заявител','Applicant'),T2('Създадена','Created'),T2('Предадена','Submitted'),T2('Платено, EUR','Paid, EUR')],
+  ...admRows().map(m=>[m.ref,m.mark_text,(ROUTES[m.route]||{}).code||m.route,m.cls.join(', '),L(TL[m.tl]),DBSTATUS[m.status]?L(DBSTATUS[m.status]):m.status,m.missing.join('; '),(m.client||{}).name,(m.client||{}).email,m.ap.name,admDay(m.created_at),m.locked_at?admDay(m.locked_at):'',m.paid?admNum(admNet(m)):''])]);
+}
+function admExportStat(){
+ admCsv('statistika',[[L(ADM_GROUP[admF.group]),T2('Общо','Total'),L(TL.red),L(TL.yellow),L(TL.green),T2('Получени суми, EUR','Received, EUR')],
+  ...admStat().map(r=>[r.k,r.n,r.red,r.yellow,r.green,admNum(r.sum)])]);
+}
+function admCard(){
+ const f=admF, o=(v,t,cur)=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(t)}</option>`;
+ const sel=(k,label,opts)=>`<div class="field" style="margin:0"><label for="adm_${k}">${label}</label><select id="adm_${k}" data-admf="${k}">${opts}</select></div>`;
+ return `<div class="card" id="admcard" style="overflow:hidden"><div class="pad stack" style="gap:14px">
+   <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><h3>${T2('Заявки','Applications')}</h3>
+    <button class="btn btn-ghost" id="adm_csv" style="padding:7px 14px;font-size:13.5px">${T2('Изтеглете списъка (CSV)','Download the list (CSV)')}</button></div>
+   <div class="field" style="margin:0"><label for="adm_q">${T2('Търсене','Search')}</label>
+    <input type="text" id="adm_q" data-admf="q" autocomplete="off" value="${esc(f.q)}" placeholder="${T2('Номер, марка, клиент, имейл, телефон, заявител, ЕИК, стока или услуга','Reference, mark, client, email, phone, applicant, company number, goods')}"></div>
+   <div id="adm_tl" style="display:flex;gap:8px;flex-wrap:wrap">${admTlHtml()}</div>
+   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+    ${sel('route',T2('Процедура','Procedure'),o('',T2('Всички','All'),f.route)+Object.keys(ROUTES).map(k=>o(k,L(ROUTES[k]),f.route)).join(''))}
+    ${sel('status',T2('Етап','Stage'),o('',T2('Всички','All'),f.status)+Object.keys(DBSTATUS).map(k=>o(k,L(DBSTATUS[k]),f.status)).join(''))}
+    ${sel('kind',T2('Вид на знака','Kind of sign'),o('',T2('Всички','All'),f.kind)+Object.keys(MKIND).map(k=>o(k,L(MKIND[k]),f.kind)).join(''))}
+    <div class="field" style="margin:0"><label for="adm_from">${T2('Създадена от','Created from')}</label><input type="date" id="adm_from" data-admf="from" value="${f.from}"></div>
+    <div class="field" style="margin:0"><label for="adm_to">${T2('Създадена до','Created to')}</label><input type="date" id="adm_to" data-admf="to" value="${f.to}"></div>
+    ${sel('sort',T2('Подреждане','Sort'),o('new',T2('Най-нови','Newest'),f.sort)+o('old',T2('Най-стари','Oldest'),f.sort)+o('upd',T2('Последно променени','Recently changed'),f.sort)+o('mark',T2('Марка А–Я','Mark A–Z'),f.sort))}</div>
+   <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center"><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="adm_del"${f.del?' checked':''}> ${T2('Покажете изтритите','Show deleted')}</label>
+    <button class="btn btn-quiet" id="adm_clear" style="padding:4px 0;font-size:14px">${T2('Изчистете филтрите','Clear filters')}</button></div></div>
+   <div id="adm_list">${admListHtml()}</div></div>
+  <div class="card pad stack" id="admstat" style="gap:14px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:end"><h3>${T2('Статистика','Statistics')}</h3>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">${sel('group',T2('Групиране по','Group by'),Object.keys(ADM_GROUP).map(k=>o(k,L(ADM_GROUP[k]),f.group)).join(''))}
+     <button class="btn btn-ghost" id="adm_csv2" style="padding:9px 14px;font-size:13.5px">CSV</button></div></div>
+   <div id="adm_stat" class="stack" style="gap:14px">${admStatHtml()}</div></div>`;
+}
+function admRefresh(){
+ const q=id=>app.querySelector('#'+id), a=q('adm_list'), b=q('adm_stat'), c=q('adm_tl');
+ if(a) a.innerHTML=admListHtml(); if(b) b.innerHTML=admStatHtml(); if(c) c.innerHTML=admTlHtml();
+ admWireRows();
+}
+function admWireRows(){
+ const on=(s,f)=>app.querySelectorAll('#admcard ['+s+']').forEach(b=>b.onclick=()=>f(b.getAttribute(s)));
+ on('data-admtl',k=>{admF.tl=k;admRefresh()});
+ on('data-peek',openPeek); on('data-dossier',openDossier);
+ on('data-admedit',openAdmEdit); on('data-admdel',id=>openAdmDelete(id)); on('data-admrestore',id=>admSetDeleted(id,false,''));
+}
+function admWire(){
+ if(!app.querySelector('#admcard')) return;
+ app.querySelectorAll('[data-admf]').forEach(e=>{const f=()=>{admF[e.dataset.admf]=e.value;admRefresh()}; if(e.tagName==='SELECT') e.onchange=f; else {e.oninput=f; e.onchange=f}});
+ app.querySelector('#adm_del').onchange=e=>{admF.del=e.target.checked;admRefresh()};
+ app.querySelector('#adm_clear').onclick=()=>{admF={q:'',tl:'',route:'',status:'',kind:'',from:'',to:'',del:false,sort:'new',group:admF.group};render()};
+ app.querySelector('#adm_csv').onclick=admExportList; app.querySelector('#adm_csv2').onclick=admExportStat;
+ admWireRows();
+}
+/* ——— редактиране и изтриване ——— */
+const ADM_ERR={conflict:{bg:'Заявката е променена междувременно, вероятно от клиента. Затворете и отворете редакцията отново, за да видите новите данни.',en:'The application has changed in the meantime, probably by the client. Close and reopen the editor to see the new data.'},
+ mark_required:{bg:'Словната марка трябва да има изписване.',en:'A word mark needs its wording.'},applicant_name:{bg:'Попълнете името на заявителя.',en:'Enter the applicant name.'},
+ applicant_id:{bg:'Попълнете ЕИК или регистрационен номер.',en:'Enter the company registration number.'},terms_required:{bg:'Трябва да остане поне една стока или услуга.',en:'At least one good or service must remain.'},
+ terms_invalid:{bg:'Всеки ред трябва да е „клас: термин“, с клас от 1 до 45.',en:'Each line must be “class: term”, with a class from 1 to 45.'}};
+const admErrText=e=>{const m=String((e&&e.message)||e); const k=Object.keys(ADM_ERR).find(x=>m.includes(x)); return k?L(ADM_ERR[k]):T2('Не се получи: ','That did not work: ')+m};
+function admDrawer(html){
+ const d=document.getElementById('drawer');
+ d.innerHTML=`<button class="close" id="dclose" aria-label="${T2('Затворете','Close')}">✕</button>`+html;
+ d.classList.add('open'); d.scrollTop=0; document.getElementById('scrim').classList.add('on');
+ d.querySelectorAll('#dclose,#dclose2').forEach(b=>b.onclick=closeDrawer);
+ return d;
+}
+function openAdmEdit(id){
+ const m=(adm||[]).find(x=>x.id===id); if(!m||m.deleted_at) return;
+ const ss=m.step_state||{}, a=m.ap, pr=Object.assign({}, BLANK.priority, ss.priority||{}), draft=m.status==='draft';
+ const f=(k,l,v,ph)=>`<div class="field"><label for="ae_${k}">${l}</label><input type="text" id="ae_${k}" value="${esc(v||'')}"${ph?` placeholder="${ph}"`:''}></div>`;
+ const o=(v,t,c)=>`<option value="${esc(v)}"${v===c?' selected':''}>${esc(t)}</option>`;
+ const note=[];
+ if(draft) note.push(T2('Това е чернова на клиента. Ако пълномощното е подписано и промените данни в него, клиентът ще трябва да го подпише отново.','This is the client’s draft. If the power of attorney is signed and you change its details, the client will have to sign it again.'));
+ else note.push(T2('Пълномощното е подписано с предишните данни. При промяна на марката, заявителя или класовете преценете дали е нужно ново.','The power of attorney was signed with the previous details. If you change the mark, applicant or classes, consider whether a new one is needed.'));
+ if(m.paid) note.push(T2('Заявката е платена. Промяна в броя на класовете не променя платената сума.','The application is paid. Changing the number of classes does not change the amount paid.'));
+ const kind=a.kind==='natural'?'natural':'legal';
+ const d=admDrawer(`<div class="kicker">${esc(m.ref)}</div><h2 style="margin:8px 0 14px">${T2('Редактиране на заявката','Edit application')}</h2>
+  <div class="caution" style="margin-bottom:16px">${note.map(esc).join('<br>')}</div>
+  ${f('mark',T2('Изписване на марката','Wording of the mark'),m.mark_text||ss.mark)}
+  <label style="display:flex;gap:8px;align-items:center;margin-bottom:14px;font-size:14px"><input type="checkbox" id="ae_colour"${m.colour?' checked':''}> ${T2('Претенция за цвят','Colour claimed')}</label>
+  ${m.route==='madrid'?f('madrid',T2('Посочени държави','Designated states'),ss.madridCountries):''}
+  <h4 style="margin:10px 0">${T2('Заявител','Applicant')}</h4>
+  <div class="field"><label for="ae_kind">${T2('Вид','Type')}</label><select id="ae_kind">${o('legal',T2('Юридическо лице','Legal entity'),kind)}${o('natural',T2('Физическо лице','Individual'),kind)}</select></div>
+  ${f('name',T2('Наименование или име','Name'),a.name)}${f('id',T2('ЕИК, регистрационен номер или ЕГН','Registration or personal number'),a.id)}
+  ${f('rep',T2('Управител / законен представител','Legal representative'),a.rep)}${f('seat',T2('Седалище и адрес на управление','Registered office'),a.seat)}
+  ${f('addr',T2('Адрес за кореспонденция','Address for service'),a.addr)}${f('vat',T2('ДДС номер','VAT number'),a.vat)}
+  <div class="field"><label for="ae_country">${T2('Държава','Country')}</label><select id="ae_country">${countryOptions().map(c=>o(c[0],c[1],String(a.country||'BG').trim())).join('')}</select></div>
+  <h4 style="margin:10px 0">${T2('Стоки и услуги','Goods and services')}</h4>
+  <div class="field"><label for="ae_terms">${T2('По един на ред, във вида „клас: термин“','One per line, as “class: term”')}</label><textarea id="ae_terms" rows="8">${esc(m.tt.map(t=>t.c+': '+t.t).join('\n'))}</textarea></div>
+  <h4 style="margin:10px 0">${T2('По-ранна дата','Earlier date')}</h4>
+  <div class="field"><label for="ae_claim">${T2('Претенция','Claim')}</label><select id="ae_claim">${o('none',T2('Няма','None'),pr.claim||'none')}${o('convention',T2('Приоритет','Priority'),pr.claim)}${o('seniority',T2('Предходност','Seniority'),pr.claim)}</select></div>
+  ${f('prnum',T2('Номер','Number'),pr.number)}${f('prdate',T2('Дата (ГГГГ-ММ-ДД)','Date (YYYY-MM-DD)'),pr.date)}
+  ${draft?'':`<h4 style="margin:10px 0">${T2('Етап','Stage')}</h4><div class="field"><label for="ae_status">${T2('При „подадена във ведомството“ клиентът получава имейл.','With “filed” the client receives an email.')}</label><select id="ae_status">${[m.status,...ADM_TO.filter(x=>x!==m.status)].map(k=>o(k,DBSTATUS[k]?L(DBSTATUS[k]):k,m.status)).join('')}</select></div>`}
+  ${f('reason',T2('Причина за промяната (за дневника)','Reason for the change (for the log)'),'')}
+  <div id="ae_msg" role="status"></div>
+  <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="btn btn-primary" id="ae_save">${T2('Запишете промените','Save changes')}</button><button class="btn btn-ghost" id="dclose2">${T2('Откажете','Cancel')}</button></div>`);
+ const v=k=>{const e=d.querySelector('#ae_'+k); return e?e.value.trim():''}, start={}, keys=['mark','madrid','kind','name','id','rep','seat','addr','vat','country','terms','claim','prnum','prdate','status'];
+ keys.forEach(k=>start[k]=v(k));
+ const say=t=>{d.querySelector('#ae_msg').innerHTML=`<div class="caution">${esc(t)}</div>`};
+ const ch=(...k)=>k.some(x=>v(x)!==start[x]);
+ d.querySelector('#ae_save').onclick=async()=>{
+  /* Пращат се само променените полета, за да не се пипа нищо друго. */
+  const p={}, btn=d.querySelector('#ae_save');
+  if(ch('mark')) p.mark=v('mark');
+  const col=d.querySelector('#ae_colour').checked; if(col!==!!m.colour) p.colour=col;
+  if(ch('madrid')) p.madridCountries=v('madrid');
+  if(ch('kind','name','id','rep','seat','addr','vat','country')){ p.applicant={kind:v('kind'),name:v('name'),id:v('id'),rep:v('rep'),seat:v('seat'),addr:v('addr'),vat:v('vat'),country:v('country')};
+    if(ch('vat','name','country')) p.applicant.vies=null; }
+  if(ch('terms')){
+   const out=[], seen={};
+   for(const line of v('terms').split('\n').map(x=>x.trim()).filter(Boolean)){
+    const x=/^(\d{1,2})\s*[:.\-–—]\s*(.+)$/.exec(line), c=x?+x[1]:0;
+    if(!x||c<1||c>45) return say(L(ADM_ERR.terms_invalid)+' „'+line.slice(0,60)+'“');
+    const key=c+'|'+x[2]; if(seen[key]) continue; seen[key]=1;
+    const old=m.tt.find(t=>+t.c===c&&t.t===x[2]);
+    out.push(old||{id:'own:'+c+':'+Date.now()+':'+out.length,c:c,t:x[2],src:'free',lang:/[а-я]/i.test(x[2])?'bg':'en'});
+   }
+   p.terms=out;
+  }
+  if(ch('claim','prnum','prdate')){ if(v('prdate')&&(!/^\d{4}-\d{2}-\d{2}$/.test(v('prdate'))||isNaN(Date.parse(v('prdate'))))) return say(T2('Датата трябва да е във вида ГГГГ-ММ-ДД.','The date must be YYYY-MM-DD.')); p.priority={claim:v('claim'),number:v('prnum'),date:v('prdate')}; }
+  if(ch('status')){ p.status=v('status'); }
+  if(!Object.keys(p).length) return say(T2('Няма промени за запис.','There are no changes to save.'));
+  btn.disabled=true; btn.textContent=T2('Записваме…','Saving…');
+  const {data,error}=await sb.rpc('admin_update_matter',{p_matter:m.id,p_base:m.updated_at,p_patch:p,p_reason:v('reason')});
+  if(error){ btn.disabled=false; btn.textContent=T2('Запишете промените','Save changes'); return say(admErrText(error)) }
+  closeDrawer(); mattersAsked=false; await loadAdm();
+ };
+}
+function openAdmDelete(id){
+ const m=(adm||[]).find(x=>x.id===id); if(!m) return;
+ const d=admDrawer(`<div class="kicker">${esc(m.ref)}</div><h2 style="margin:8px 0 14px">${T2('Изтриване на заявката','Delete application')}</h2>
+  <p>${T2('Заявката „','The application “')}${esc(m.mark_text||m.ref)}${T2('“ ще изчезне от списъка и от профила на клиента. Данните се пазят и можете да я възстановите от „Покажете изтритите“. Клиентът не получава известие.','” will disappear from the list and from the client’s account. The data is kept and you can restore it under “Show deleted”. The client is not notified.')}</p>
+  ${m.paid?`<div class="caution" style="margin-top:12px"><strong>${T2('Клиентът е платил ','The client has paid ')}${money(m.paid.amount,'EUR')}.</strong> ${T2('Изтриването не връща сумата.','Deleting does not refund it.')}</div>`:''}
+  <div class="field" style="margin-top:14px"><label for="ad_reason">${T2('Причина (за дневника)','Reason (for the log)')}</label><input type="text" id="ad_reason"></div><div id="ae_msg" role="status"></div>
+  <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="btn btn-primary" id="ad_go" style="background:#B3261E">${T2('Изтрийте заявката','Delete application')}</button><button class="btn btn-ghost" id="dclose2">${T2('Откажете','Cancel')}</button></div>`);
+ d.querySelector('#ad_go').onclick=async e=>{ e.target.disabled=true;
+  const err=await admSetDeleted(id,true,d.querySelector('#ad_reason').value);
+  if(err){ e.target.disabled=false; d.querySelector('#ae_msg').innerHTML=`<div class="caution">${esc(err)}</div>` } else closeDrawer(); };
+}
+async function admSetDeleted(id,del,reason){
+ const {error}=await sb.rpc('admin_set_deleted',{p_matter:id,p_deleted:del,p_reason:reason||''});
+ if(error){ const t=admErrText(error); if(!del){ admErr=t; admRefresh(); admErr=null } return t }
+ mattersAsked=false; await loadAdm(); return null;
 }
 
 function Office(){
  return `${pageHead({bg:'Вътрешен изглед · само за адвоката',en:'Internal view · lawyer only'},
-  {bg:'Опашка от преписки',en:'Matter queue'},
-  {bg:'Преписките по срок, с контролния лист преди подаване.',
-   en:'Matters by deadline, with the pre-filing checklist.'})}
+  {bg:'Заявки на клиентите',en:'Client applications'},
+  {bg:'Всички заявки, състоянието им и статистика.',
+   en:'All applications, their state and statistics.'})}
  <section class="sec"><div class="wrap stack" style="gap:22px">
-  ${(()=>{const ms=matters||[];
-    const rec=ms.filter(m=>m.status==='received').length;
-    const dra=ms.filter(m=>m.status==='draft').length;
-    return `<div class="grid3">${[
-      [{bg:'Предадени за преглед',en:'Handed over for review'},rec,'v'],
-      [{bg:'Чернови при клиентите',en:'Drafts with clients'},dra,'a'],
-      [{bg:'Всички преписки',en:'All matters'},ms.length,'v']]
-     .map(([t,v,c])=>`<div class="card pad stack" style="gap:6px"><div class="kicker">${esc(L(t))}</div>
-       <div class="num" style="font-size:32px;color:var(--${c==='a'?'amber':'violet'})">${v}</div></div>`).join('')}</div>`})()}
-  <div class="card" style="overflow:hidden"><div class="tblwrap"><table class="tbl"><thead><tr>
-   <th style="padding-left:22px">${lang==='bg'?'Преписка':'Matter'}</th>
-   <th>${lang==='bg'?'Клиент':'Client'}</th>
-   <th>${lang==='bg'?'Процедура':'Procedure'}</th><th>${lang==='bg'?'Класове':'Classes'}</th>
-   <th>${lang==='bg'?'Състояние':'Status'}</th><th>${lang==='bg'?'Предадена':'Handed over'}</th>
-   <th style="text-align:right;padding-right:22px"></th></tr></thead>
-   <tbody>${officeRows()}</tbody></table></div></div>
+  ${admCard()}
   ${officeMsgs()}
   ${acqCard()}
   <div class="grid2">
@@ -6841,6 +7088,7 @@ function wire(){
  const dc=app.querySelector('#do_contact'); if(dc) dc.onclick=()=>doContact();
  const dn=app.querySelector('#do_nl'); if(dn) dn.onclick=()=>doNewsletter();
  const nli=app.querySelector('#nl'); if(nli) nli.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault(); doNewsletter()}};
+ admWire();
  app.querySelectorAll('[data-dossier]').forEach(b=>b.onclick=()=>openDossier(b.dataset.dossier));
  const dbk=app.querySelector('#doss_back'); if(dbk) dbk.onclick=()=>{dossier=null;go('office')};
  const ddc=app.querySelector('#doss_doc');  if(ddc) ddc.onclick=()=>dossierDownloadDoc();
