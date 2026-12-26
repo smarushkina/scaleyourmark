@@ -7409,7 +7409,7 @@ const GSLUG={
 /* Заглавия на ръководствата в търсачките — с думите, които хората търсят.
    Заглавието на самата страница (h1) остава въпросът от стъпката. */
 const GSEO={
- 1:{bg:'Къде да регистрирате марката: България, ЕС или Мадрид',en:'Where to Register a Trademark: Bulgaria, EU or Madrid'},
+ 1:{bg:'Регистрация на търговска марка: България, ЕС или Мадрид',en:'Trademark Registration: Bulgaria, EU or Madrid?'},
  2:{bg:'Проучване на търговска марка преди заявяване',en:'Trademark Clearance Search Before Filing'},
  3:{bg:'Видове марки: словна, фигуративна, комбинирана',en:'Types of Trademarks: Word, Figurative, Combined'},
  4:{bg:'Стоки и услуги и класове по Ницската класификация',en:'Goods, Services and Nice Classes for a Trademark'},
@@ -7419,6 +7419,28 @@ const GSEO={
  8:{bg:'Държавни такси и плащане при заявяване на марка',en:'Official Fees and Payment for a Trademark Filing'},
  9:{bg:'След подаването: експертиза, опозиция, регистрация',en:'After Filing: Examination, Opposition, Registration'}
 };
+/* Описания за търсачките на ръководствата, които вече излизат високо —
+   по-ясно какво получава човек, за да кликне. Останалите ползват увода. */
+const GDESC={
+ 1:{bg:'Регистрация на търговска марка в България, ЕС или по света (Мадрид): кой път е за вашия бизнес, колко струва и как да заявите онлайн с адвокат.',
+    en:'Trademark registration in Bulgaria, the EU or worldwide (Madrid): which route fits your business, what it costs and how to file online with an attorney.'}
+};
+/* Кратки заглавия на статиите за търсачките (Google показва около 60 знака).
+   Заглавието на самата страница не се променя. Нова статия без ред тук
+   получава заглавието си, а ако е дълго — частта до двоеточието. */
+const SEO_POST={
+ 'sme-fund-reopened':{bg:'Фондът за МСП на EUIPO: отново ваучери за марки',en:'EUIPO SME Fund Reopens: Trademark Vouchers'},
+ 'counterfeits-2025':{bg:'Рекорд на задържаните фалшиви стоки в ЕС',en:'Record Counterfeit Detentions at EU Borders'},
+ 'craft-gi-deadline':{bg:'Географски означения за занаятчийски продукти',en:'Geographical Indications for Craft Products'},
+ 'trademark-similarity':{bg:'Кога две марки са сходни? Вероятност от объркване',en:'When Are Two Trademarks Similar? Likelihood of Confusion'},
+ 'eutm-record-h1':{bg:'Рекорден брой заявки за марки на ЕС',en:'Record Number of EU Trademark Applications'},
+ 'puma-t-43-25':{bg:'Puma загуби опозицията за извита ивица',en:'Puma Loses Opposition Over a Curved Stripe'}
+};
+function postSeoTitle(p){
+ if(SEO_POST[p.id]) return L(SEO_POST[p.id]);
+ const t=L(p.t); if(t.length<=62) return t;
+ const i=t.indexOf(':'); return (i>=20&&i<=62)?t.slice(0,i):seoCut(t,62);
+}
 /* Страници, които не бива да излизат в търсачките. */
 const NOINDEX=['acct','office','dossier'];
 
@@ -7519,8 +7541,8 @@ function seoNow(){
  const base=(SEO[p]||SEO.why)[lang];
  const post=(p==='news'&&newsId)?POSTS.find(x=>x.id===newsId):null;
  const gs=(p==='guides'&&guideStep&&GUIDE[guideStep])?STEPS[guideStep-1]:null;
- if(post) return {title:L(post.t)+' | ScaleYourMark', desc:seoCut(L(post.s),160), post};
- if(gs) return {title:(GSEO[guideStep]?L(GSEO[guideStep]):L(gs.t))+' | ScaleYourMark', desc:seoCut(L(gs.i),160), guide:gs};
+ if(post) return {title:postSeoTitle(post)+' | ScaleYourMark', desc:seoCut(L(post.s),160), post};
+ if(gs) return {title:(GSEO[guideStep]?L(GSEO[guideStep]):L(gs.t))+' | ScaleYourMark', desc:GDESC[guideStep]?L(GDESC[guideStep]):seoCut(L(gs.i),160), guide:gs};
  return {title:base[0], desc:base[1]};
 }
 function headMeta(attr,key,val){
