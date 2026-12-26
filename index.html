@@ -7390,6 +7390,13 @@ async function sendMatterMsg(){
  msgBusy=false; render();
 }
 /* Собствените заявки на влезлия. При администратор стоят под панела и само ако има такива. */
+/* Индикатор за клиента: червено — чака действие от него, зелено — предадена.
+   Отказаните и изоставените нямат цвят: етапът им се вижда отделно. */
+function ownLight(st){
+ if(st==='declined'||st==='abandoned') return '';
+ const red=['draft','awaiting_signature','awaiting_payment','returned'].includes(st||'draft');
+ return `<div style="display:flex;gap:7px;align-items:center;font-weight:600;font-size:13.5px;margin:4px 0 2px">${admDot(red?'red':'green')}<span>${red?T2('Незавършена','Not completed'):T2('Завършена','Completed')}</span></div>`;
+}
 function acctOwn(rows){
  return `<div class="acctbar">
    <h2 style="margin:0;font-size:clamp(20px,2.2vw,24px)">${lang==='bg'?'Моите заявки':'My applications'}</h2>
@@ -7424,11 +7431,11 @@ function Acct(){
   <section class="sec"><div class="wrap">${authBox()}</div></section>`;
 
  const pwBar = pwNotice ? `<div class="helpbar" style="margin-bottom:18px"><span class="ht">${esc(L(pwNotice))}</span></div>` : '';
- const cell=(t,sub)=>`<td style="padding-left:22px"><strong>${t}</strong>${sub?`<div class="quiet">${sub}</div>`:''}</td>`;
+ const cell=(t,sub,st)=>`<td style="padding-left:22px"><strong>${t}</strong>${st?ownLight(st):''}${sub?`<div class="quiet">${sub}</div>`:''}</td>`;
  let rows;
  if(!remote){
   rows=`<tr>${cell(esc(state.mark||'—'),
-        (lang==='bg'?'чернова, стъпка ':'draft, step ')+state.step+'/9')}
+        (lang==='bg'?'чернова, стъпка ':'draft, step ')+state.step+'/9', state.status||'draft')}
     <td class="num">${ROUTES[state.route].code}</td>
     <td class="num">${[...new Set(state.terms.map(t=>t.c))].sort((a,b)=>a-b).join(', ')||'—'}</td>
     <td><span class="tag ${STATUS[state.status||'draft'].cls}">${esc(L(STATUS[state.status||'draft']))}</span></td>
@@ -7451,7 +7458,7 @@ function Acct(){
      : esc(m.ref)+`<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px"><button class="btn btn-gold" data-monafter="1" data-ref="${esc(m.ref)}" data-mark="${esc(m.mark_text||'')}" style="padding:5px 12px;font-size:12.5px">${
           lang==='bg'?'+ Заявете мониторинг':'+ Order trademark monitoring'}</button>
           ${canMsg(m)?`<button class="btn btn-ghost btn-line" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button>`:''}</div>`;
-   return `<tr>${cell(esc(m.mark_text||(lang==='bg'?'(без словен елемент)':'(no word element)')), sub)}
+   return `<tr>${cell(esc(m.mark_text||(lang==='bg'?'(без словен елемент)':'(no word element)')), sub, m.status)}
     <td class="num">${ROUTES[m.route]?ROUTES[m.route].code:esc(m.route)}</td>
     <td class="num">${m.class_count||'—'}</td>
     <td><span class="tag ${st.cls}">${esc(L(st))}</span>${
