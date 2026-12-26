@@ -1692,7 +1692,7 @@ async function signOut(){
     Тя остава на сървъра и се връща при следващ вход. */
  if(saved && remote){ state=JSON.parse(JSON.stringify(BLANK)); matterOk=false; saveLocal(); }
  if(remote && sb){ sb.auth.signOut().catch(()=>{}) }
- auth=null; matterMsgs=[]; ownIds=null; adm=null; admAsked=false; usr=null; usrAsked=false; acq=null; acqAsked=false; clients=null; clientsAsked=false; msgRef=null; msgText=''; msgNote=null; matters=null; mattersAsked=false;
+ meOpen=false; auth=null; matterMsgs=[]; ownIds=null; adm=null; admAsked=false; usr=null; usrAsked=false; acq=null; acqAsked=false; clients=null; clientsAsked=false; msgRef=null; msgText=''; msgNote=null; matters=null; mattersAsked=false;
  saveAuth(null); authTab='login'; authMsg=null; go('acct');
 }
 
@@ -1706,6 +1706,9 @@ function authErr(e){
  if(/already registered|already been registered/i.test(m))
    return lang==='bg'?'Вече има профил с този имейл. Влезте или заявете нова парола.'
                      :'An account with this email already exists. Sign in or reset the password.';
+ if(/banned/i.test(m))
+   return lang==='bg'?'Профилът е закрит. За въпроси по заявките си пишете на office@scaleyourmark.com.'
+                     :'This account is closed. For questions about your applications write to office@scaleyourmark.com.';
  if(/Email not confirmed/i.test(m))
    return lang==='bg'?'Имейлът още не е потвърден. Въведете кода от писмото или поискайте нов.'
                      :'The email is not confirmed yet. Enter the code from the email or request a new one.';
@@ -6652,7 +6655,7 @@ function admWire(){
  app.querySelectorAll('[data-admtab]').forEach(a=>a.onclick=e=>{ if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey) return; e.preventDefault(); go('acct',a.dataset.admtab) });
  app.querySelectorAll('[data-stf]').forEach(e=>{ e[e.tagName==='SELECT'?'onchange':'oninput']=()=>{ admS[e.dataset.stf]=e.value; app.querySelector('#adm_stat').innerHTML=admStatHtml() } });
  const c2=app.querySelector('#adm_csv2'); if(c2) c2.onclick=admExportStat;
- msgsWire();
+ msgsWire(); meWire();
  if(!app.querySelector('#admcard')) return;
  app.querySelectorAll('[data-admf]').forEach(e=>{const f=()=>{admF[e.dataset.admf]=e.value;admRefresh()}; if(e.tagName==='SELECT') e.onchange=f; else e.oninput=f; /* без onchange: той идва при напускане на полето, подменя списъка и първото натискане на бутон се губи */});
  app.querySelector('#adm_del').onchange=e=>{admF.del=e.target.checked;admRefresh()};
@@ -6671,7 +6674,7 @@ async function loadUsr(){
  usrErr=error?(error.message||String(error)):null; usr=error?[]:(data||[]);
  render();
 }
-const usrCan=u=>!!u.optin&&!!u.confirmed&&!u.admin;
+const usrCan=u=>!!u.optin&&!!u.confirmed&&!u.admin&&!u.closed;
 function usrRows(){
  const w=usrF.q.toLocaleLowerCase('bg').split(/\s+/).filter(Boolean);
  return (usr||[]).filter(u=>(!usrF.c||(usrF.c==='yes'?usrCan(u):!usrCan(u)))
@@ -6685,7 +6688,11 @@ function usrListHtml(){
  return `<div class="tblwrap"><table class="tbl admt"><thead><tr><th style="padding-left:22px">${T2('Потребител','User')}</th><th>${T2('Контакти','Contacts')}</th>
   <th>${T2('Регистриран','Registered')}</th><th>${T2('Последен вход','Last sign-in')}</th><th>${T2('Заявки','Applications')}</th><th style="padding-right:22px">${T2('Маркетинг','Marketing')}</th></tr></thead><tbody>
   ${rows.map(u=>`<tr><td style="padding-left:22px"><strong>${esc(u.name||'—')}</strong>${u.admin?` <span class="tag v">${T2('администратор','administrator')}</span>`:''}
-    ${u.confirmed?'':`<div style="margin-top:4px"><span class="tag a">${T2('имейлът не е потвърден','email not confirmed')}</span></div>`}</td>
+    ${u.confirmed?'':`<div style="margin-top:4px"><span class="tag a">${T2('имейлът не е потвърден','email not confirmed')}</span></div>`}
+    ${u.closed?`<div style="margin-top:4px"><span class="tag a">${T2('закрит профил','closed account')}</span></div>`:''}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn btn-ghost" data-usredit="${esc(u.id)}" style="padding:5px 11px;font-size:13px">${T2('Редактиране','Edit')}</button>${
+     u.admin?'':u.closed?`<button class="btn btn-ghost" data-usropen="${esc(u.id)}" style="padding:5px 11px;font-size:13px">${T2('Отворете отново','Reopen')}</button>`
+     :`<button class="btn btn-ghost" data-usrdel="${esc(u.id)}" style="padding:5px 11px;font-size:13px">${T2('Изтриване','Delete')}</button>`}</div></td>
    <td><div style="word-break:break-all"><a href="mailto:${esc(u.email)}" style="color:var(--gold)">${esc(u.email)}</a></div><div class="quiet">${esc(u.phone||'—')} · ${u.locale==='en'?'EN':'БГ'}</div></td>
    <td class="num" data-label="${T2('Регистриран','Registered')}">${D(u.created_at)}</td><td class="num" data-label="${T2('Последен вход','Last sign-in')}">${D(u.last_login)}</td>
    <td class="num" data-label="${T2('Заявки','Applications')}"><span>${u.matters} <span class="quiet">(${T2('предадени','submitted')} ${u.submitted})</span></span></td>
@@ -6709,13 +6716,126 @@ function usrWire(){
  const c=app.querySelector('#usrcard'); if(!c) return;
  const outs=()=>c.querySelectorAll('[data-usrout]').forEach(b=>b.onclick=async()=>{ b.disabled=true;
   const {error}=await sb.rpc('admin_marketing_optout',{p_user:b.dataset.usrout}); await loadUsr(); if(error){ usrErr=error.message; upd(); usrErr=null } });
- const upd=()=>{c.querySelector('#usr_list').innerHTML=usrListHtml(); outs()};
+ const acts=()=>{ outs(); c.querySelectorAll('[data-usredit]').forEach(b=>b.onclick=()=>usrEdit(b.dataset.usredit));
+  c.querySelectorAll('[data-usrdel]').forEach(b=>b.onclick=()=>usrDel(b.dataset.usrdel));
+  c.querySelectorAll('[data-usropen]').forEach(b=>b.onclick=async()=>{ b.disabled=true; try{ await usrCall({action:'reopen',user:b.dataset.usropen}) }catch(e){ usrErr=usrErrText(e); upd(); usrErr=null; return } await loadUsr() }) };
+ const upd=()=>{c.querySelector('#usr_list').innerHTML=usrListHtml(); acts()};
  c.querySelector('#usr_q').oninput=e=>{usrF.q=e.target.value;upd()}; c.querySelector('#usr_c').onchange=e=>{usrF.c=e.target.value;upd()};
  const h=[T2('Име','Name'),T2('Имейл','Email'),T2('Език','Language')];
  c.querySelector('#usr_mk').onclick=()=>admCsv('kampaniya',[[...h,T2('Съгласие от','Consent since')],...(usr||[]).filter(usrCan).map(u=>[u.name,u.email,u.locale,admDay(u.optin_at)])]);
  c.querySelector('#usr_all').onclick=()=>admCsv('potrebiteli',[[...h,T2('Телефон','Phone'),T2('Регистриран','Registered'),T2('Потвърден имейл','Email confirmed'),T2('Последен вход','Last sign-in'),T2('Заявки','Applications'),T2('Предадени','Submitted'),T2('Съгласие за маркетинг','Marketing consent'),T2('Съгласие от','Consent since'),T2('Отказ на','Opt-out on')],
   ...usrRows().map(u=>[u.name,u.email,u.locale,u.phone,admDay(u.created_at),u.confirmed?T2('да','yes'):T2('не','no'),u.last_login?admDay(u.last_login):'',u.matters,u.submitted,u.optin?T2('да','yes'):T2('не','no'),u.optin_at?admDay(u.optin_at):'',u.optout_at?admDay(u.optout_at):''])]);
- outs();
+ acts();
+}
+/* Правилата за изтриване са в базата (db/022); тук само се показват. */
+const USR_ERR={forbidden:{bg:'Нямате права за това действие. Влезте отново.',en:'You have no rights for this action. Sign in again.'},not_found:{bg:'Профилът вече не съществува.',en:'The account no longer exists.'},
+ name_required:{bg:'Попълнете име.',en:'Enter a name.'},phone_invalid:{bg:'Телефонът не е валиден.',en:'The phone number is not valid.'},email_invalid:{bg:'Имейлът не е валиден.',en:'The email is not valid.'},
+ email_taken:{bg:'Вече има друг профил с този имейл.',en:'Another account already uses this email.'},email_needs_request:{bg:'Имейлът се сменя само по искане на клиента. Отбележете го.',en:'The email is changed only at the client’s request. Tick the box.'},
+ admin_protected:{bg:'Администраторският профил е защитен.',en:'The administrator account is protected.'},payment_pending:{bg:'По чернова на клиента има започнато плащане. Опитайте отново след 24 часа.',en:'A payment has been started on one of the client’s drafts. Try again in 24 hours.'},
+ notice_required:{bg:'Няма чернова с изтекло предизвестие.',en:'There is no draft with an expired notice.'},nothing_idle:{bg:'Няма чернова без активност, за която да се прати предизвестие.',en:'There is no inactive draft to give notice for.'},
+ mail:{bg:'Писмото не беше изпратено, затова срокът не е започнал. Опитайте отново.',en:'The email was not sent, so the period has not started. Try again.'}};
+const usrErrText=e=>{const m=String((e&&e.message)||e), k=Object.keys(USR_ERR).find(x=>m===x); return k?L(USR_ERR[k]):T2('Не се получи. Опитайте отново. ','That did not work. Try again. ')+'('+m+')'};
+async function usrCall(body){
+ const {data,error}=await sb.functions.invoke('admin-user',{body}); let c=data&&data.error;
+ if(error){ try{ c=(await error.context.json()).error }catch(e){} c=c||error.message||'server' }
+ if(c) throw new Error(c); return data;
+}
+function usrEdit(id){
+ const u=(usr||[]).find(x=>x.id===id); if(!u) return;
+ const f=(k,l,v,type)=>`<div class="field"><label for="ue_${k}">${l}</label><input type="${type||'text'}" id="ue_${k}" autocomplete="off" value="${esc(v||'')}"></div>`;
+ const d=admDrawer(`<h2 style="margin:8px 0 14px">${T2('Редактиране на потребител','Edit user')}</h2>
+  ${f('name',T2('Име','Name'),u.name)}${f('phone',T2('Телефон','Phone'),u.phone)}
+  <div class="field"><label for="ue_locale">${T2('Език на писмата','Language of emails')}</label><select id="ue_locale"><option value="bg"${u.locale!=='en'?' selected':''}>Български</option><option value="en"${u.locale==='en'?' selected':''}>English</option></select></div>
+  <p class="quiet" style="font-size:14px">${T2('Заявителят в заявките и подписаното пълномощно не се променят оттук.','The applicant in the applications and the signed power of attorney are not changed here.')}</p>
+  ${u.admin?'':`<h4 style="margin:14px 0 10px">${T2('Имейл за вход','Sign-in email')}</h4>${f('email',T2('Имейл','Email'),u.email,'email')}
+  <div id="ue_mail" hidden>${f('email2',T2('Повторете новия имейл','Repeat the new email'),'','email')}
+   <label style="display:flex;gap:8px;align-items:flex-start;font-size:14px;margin-bottom:10px"><input type="checkbox" id="ue_req" style="margin-top:3px"> <span>${T2('Клиентът е поискал смяната и новият адрес е негов.','The client asked for the change and the new address is theirs.')}</span></label>
+   <div class="caution">${T2('Клиентът ще влиза с новия имейл и ще получава на него всичко по заявките си. Ще изпратим известие на стария и на новия адрес.','The client will sign in with the new email and receive everything about their applications there. We will notify both the old and the new address.')}</div></div>`}
+  <div id="ue_msg" role="status" style="margin-top:12px"></div>
+  <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="btn btn-primary" id="ue_save">${T2('Запишете промените','Save changes')}</button><button class="btn btn-ghost" id="dclose2">${T2('Откажете','Cancel')}</button></div>`);
+ const q=x=>d.querySelector('#ue_'+x), v=x=>q(x)?q(x).value.trim():'', say=t=>{q('msg').innerHTML=`<div class="caution">${esc(t)}</div>`};
+ const mail=()=>!u.admin&&v('email').toLowerCase()!==String(u.email).toLowerCase();
+ if(q('email')) q('email').oninput=()=>{q('mail').hidden=!mail()};
+ q('save').onclick=async()=>{
+  const patch={};
+  if(v('name')!==(u.name||'')) patch.name=v('name');
+  if(v('phone')!==(u.phone||'')) patch.phone=v('phone');
+  if(v('locale')!==u.locale) patch.locale=v('locale');
+  if(mail()){
+   if(!validEmail(v('email'))) return say(L(USR_ERR.email_invalid));
+   if(v('email').toLowerCase()!==v('email2').toLowerCase()) return say(T2('Двата имейла не съвпадат.','The two emails do not match.'));
+   if(!q('req').checked) return say(L(USR_ERR.email_needs_request));
+   patch.email=v('email'); patch.by_request='true';
+  }
+  if(!Object.keys(patch).length) return closeDrawer();
+  q('save').disabled=true;
+  try{ const r=await usrCall({action:'update',user:id,patch}); await loadUsr();
+   if(r.mailed===false){ say(T2('Промяната е записана, но поне едно от известията не беше изпратено. Пишете на клиента.','The change is saved, but at least one of the notices was not sent. Write to the client.')); return }
+   closeDrawer(); }
+  catch(e){ q('save').disabled=false; say(usrErrText(e)) }
+ };
+}
+function usrDel(id){
+ const u=(usr||[]).find(x=>x.id===id); if(!u||u.admin) return;
+ const D=v=>admDay(v).split('-').reverse().join('.');
+ const full=!u.kept, dr=u.erasable?T2(` Незавършените заявки без плащане (${u.erasable}) се изтриват заедно с файловете им.`,` Unfinished applications without a payment (${u.erasable}) are deleted with their files.`):'';
+ const plan=full?T2('Профилът се изтрива окончателно.','The account is permanently deleted.')+dr
+  :T2(`Профилът само се закрива: входът се спира и маркетингът се изключва. Предадените или платените заявки (${u.kept}) остават и се пазят по т. 11 от Политиката за защита на личните данни.`,`The account is only closed: sign-in is disabled and marketing is turned off. Submitted or paid applications (${u.kept}) remain and are kept under section 11 of the Privacy Policy.`)+dr;
+ const idle=u.idle_ready?T2(`Чернови с изтекло предизвестие: ${u.idle_ready}. Изтриват се само те, профилът остава.`,`Drafts with an expired notice: ${u.idle_ready}. Only they are deleted, the account remains.`)
+  :u.idle_new?T2(`Чернови без активност над 1 месец: ${u.idle_new}. Първо изпратете предизвестие. Можете да ги изтриете 14 дни след него, ако клиентът не ги продължи.`,`Drafts with no activity for over a month: ${u.idle_new}. First send a notice. You can delete them 14 days later if the client does not continue them.`)
+  :u.idle?T2(`Предизвестието е изпратено на ${D(u.notice_at)}. Изтриването е възможно 14 дни след него.`,`The notice was sent on ${D(u.notice_at)}. Deletion is possible 14 days after it.`)
+  :T2('Няма чернови без активност над 1 месец. По т. 4.4 от Общите условия това основание още не е налице.','There are no drafts inactive for over a month. Under section 4.4 of the Terms this ground does not apply yet.');
+ const d=admDrawer(`<h2 style="margin:8px 0 6px">${T2('Изтриване на потребител','Delete user')}</h2><p style="margin:0 0 14px;word-break:break-word"><strong>${esc(u.name||'—')}</strong><br><span class="quiet">${esc(u.email)}</span></p>
+  <div class="field"><label for="ud_basis">${T2('Основание','Ground')}</label><select id="ud_basis"><option value="">${T2('Изберете','Choose')}</option><option value="request">${T2('Искане на клиента','Client’s request')}</option><option value="inactive">${T2('Чернови без активност','Inactive drafts')}</option><option value="test">${T2('Тестов профил на кантората','The office’s own test account')}</option></select></div>
+  <div id="ud_plan" role="status"></div>
+  <label id="ud_okrow" hidden style="gap:8px;align-items:flex-start;font-size:14px;margin:12px 0"><input type="checkbox" id="ud_ok" style="margin-top:3px"> <span>${T2('Разбирам, че изтритото не може да се върне.','I understand that deleted data cannot be recovered.')}</span></label>
+  <div id="ud_msg" role="status" style="margin-top:12px"></div>
+  <div style="display:flex;gap:10px;margin-top:16px;flex-wrap:wrap"><button class="btn btn-primary" id="ud_go" disabled>${T2('Продължете','Continue')}</button><button class="btn btn-ghost" id="dclose2">${T2('Откажете','Cancel')}</button></div>`);
+ const q=x=>d.querySelector('#ud_'+x), say=t=>{q('msg').innerHTML=`<div class="caution">${esc(t)}</div>`};
+ let mode='';
+ const upd=()=>{
+  const b=q('basis').value; mode=!b?'':b!=='inactive'?'remove':u.idle_ready?'remove':u.idle_new?'notice':'';
+  q('plan').innerHTML=!b?'':`<div class="caution">${esc(b==='inactive'?idle:plan+(b==='request'?T2(' Клиентът получава потвърждение по имейл.',' The client receives a confirmation by email.'):''))}</div>`;
+  q('okrow').hidden=mode!=='remove'; q('okrow').style.display=mode==='remove'?'flex':'none';
+  q('go').textContent=mode==='notice'?T2('Изпратете предизвестие','Send notice'):b==='inactive'?T2('Изтрийте черновите','Delete the drafts'):!b?T2('Продължете','Continue'):full?T2('Изтрийте профила','Delete the account'):T2('Закрийте профила','Close the account');
+  q('go').disabled=!mode||(mode==='remove'&&!q('ok').checked);
+ };
+ q('basis').onchange=()=>{q('ok').checked=false;q('msg').innerHTML='';upd()}; q('ok').onchange=upd;
+ q('go').onclick=async()=>{
+  q('go').disabled=true;
+  try{
+   const r=await usrCall(mode==='notice'?{action:'notice',user:id}:{action:'remove',user:id,basis:q('basis').value});
+   adm=null; admAsked=false; matters=null; mattersAsked=false; await loadUsr();
+   const warn=[]; if(r.files) warn.push(T2('Част от файловете още не са заличени. Ще се опита отново при следващото изтриване.','Some files are not erased yet. It will be retried with the next deletion.'));
+   if(r.mailed===false) warn.push(T2('Потвърждението до клиента не беше изпратено. Пишете му.','The confirmation to the client was not sent. Write to them.'));
+   const done=mode==='notice'?T2(`Предизвестието е изпратено. Срокът изтича на ${r.until}.`,`The notice has been sent. The period ends on ${r.until}.`):r.outcome==='deleted'?T2('Профилът е изтрит.','The account has been deleted.'):r.outcome==='closed'?T2('Профилът е закрит.','The account has been closed.'):T2('Черновите са изтрити.','The drafts have been deleted.');
+   admDrawer(`<h2 style="margin:8px 0 14px">${esc(done)}</h2>${warn.map(w=>`<div class="caution" style="margin-bottom:10px">${esc(w)}</div>`).join('')}<button class="btn btn-primary" id="dclose2">${T2('Готово','Done')}</button>`);
+  }catch(e){ say(usrErrText(e)); q('go').disabled=false }
+ };
+}
+/* Клиентът сам поправя името и телефона си (т. 10 от Политиката). */
+let meOpen=false;
+function meForm(){
+ if(!meOpen||!remote) return '';
+ return `<div class="card pad stack" id="mecard" style="gap:12px"><h3>${T2('Вашите данни','Your details')}</h3>
+  <div class="field" style="margin:0"><label for="me_name">${T2('Име и фамилия','First and last name')}</label><input type="text" id="me_name" autocomplete="name" value="${esc(auth.name)}"></div>
+  <div class="field" style="margin:0"><label for="me_phone">${T2('Телефон','Phone')}</label><input type="tel" id="me_phone" autocomplete="tel" value="${esc(auth.phone||'')}"></div>
+  <p class="quiet" style="margin:0;font-size:14px">${T2('Данните на заявителя в подадените заявки не се променят оттук. За смяна на имейла ни пишете на office@scaleyourmark.com.','The applicant’s details in submitted applications are not changed here. To change your email write to office@scaleyourmark.com.')}</p>
+  <div id="me_msg" role="status"></div>
+  <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary" id="me_save">${T2('Запишете','Save')}</button><button class="btn btn-ghost" id="me_cancel">${T2('Откажете','Cancel')}</button></div></div>`;
+}
+function meWire(){
+ const o=app.querySelector('#me_edit'); if(o) o.onclick=()=>{meOpen=!meOpen;render()};
+ const q=x=>app.querySelector('#me_'+x); if(!q('save')) return;
+ q('cancel').onclick=()=>{meOpen=false;render()};
+ q('save').onclick=async()=>{
+  const n=q('name').value.trim().replace(/\s+/g,' '), p=q('phone').value.trim(), say=t=>{q('msg').innerHTML=`<div class="caution">${esc(t)}</div>`};
+  if(!n) return say(L(USR_ERR.name_required)); if(p&&!validPhone(p)) return say(L(USR_ERR.phone_invalid));
+  q('save').disabled=true;
+  const {data,error}=await sb.from('profiles').update({full_name:n,phone:p||null}).eq('id',auth.id).select('full_name');
+  if(error||!data||!data.length){ q('save').disabled=false; return say(T2('Промяната не беше записана. Опитайте отново.','The change was not saved. Please try again.')) }
+  auth.name=n; auth.phone=p; meOpen=false; render();
+ };
 }
 /* Съгласието в профила на клиента: дава се и се оттегля с едно натискане. */
 let mkBusy=false;
@@ -7347,8 +7467,10 @@ function Acct(){
   <div class="whobar">
    <div><strong>${esc(auth.name)}</strong>${auth.admin?` <span class="tag v">${lang==='bg'?'администратор':'administrator'}</span>`:''}
     <div class="quiet">${esc(auth.email)}${auth.phone?' · '+esc(auth.phone):''}</div></div>
-   <button class="btn btn-ghost" id="signout" style="padding:8px 15px;font-size:13.5px">${lang==='bg'?'Изход':'Sign out'}</button>
+   <div style="display:flex;gap:8px;flex-wrap:wrap">${remote&&!isAdmin()?`<button class="btn btn-ghost" id="me_edit" aria-expanded="${meOpen}" style="padding:8px 15px;font-size:13.5px">${T2('Редактирайте данните си','Edit your details')}</button>`:''}
+   <button class="btn btn-ghost" id="signout" style="padding:8px 15px;font-size:13.5px">${lang==='bg'?'Изход':'Sign out'}</button></div>
   </div>
+  ${isAdmin()?'':meForm()}
   ${isAdmin()?admPage():''}
   ${isAdmin()&&(admTab||!msgMatters().length)?'':acctOwn(rows)}
   ${mkCard()}
