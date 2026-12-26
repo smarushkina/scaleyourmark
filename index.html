@@ -1466,7 +1466,10 @@ function money(v,c,dec){
 const money0=(v,c)=>money(v,c,0);
 /* Стара (зачеркната) цена и намалението. Старата се прочита и от екранен четец. */
 const oldPrice=(p,d)=>`<s class="oldp num"><span class="vh">${lang==='bg'?'стара цена ':'previous price '}</span>${money(p.was,'EUR',d)}</s>`;
-const saveTag=(p,d)=>`<span class="tag t" style="font-size:11.5px">${(lang==='bg'?'спестявате ':'save ')+money(p.was-p.fee,'EUR',d)}</span>`;
+/* Намалението е в процент, не в евро: „спестявате 250 €“ се четеше като цена.
+   Закръглява се надолу, за да не обещава повече. */
+const cutPct=p=>Math.floor((p.was-p.fee)/p.was*100)+'%';
+const saveTag=p=>`<span class="tag t" style="font-size:11.5px">−${cutPct(p)}</span>`;
 const oldPriceNote=()=>lang==='bg'?'Зачеркнатата е предишната ни цена — най-ниската за последните 30 дни преди намалението.'
                                   :'The crossed-out price is our previous price — the lowest in the 30 days before the reduction.';
 
@@ -2924,7 +2927,7 @@ function monitorBlock(inPay){
   <div class="opts three" style="margin-top:12px">
    ${['m6','y1'].map(k=>{const q=MONITOR[k];return `<button class="opt" data-monitor="${k}" data-on="${state.monitor===k?1:0}">
      <span class="tick"></span><span><span class="ot">${esc(L(q))}</span>
-     <span class="os">${(B?'спестявате ':'save ')+money(q.was-q.fee,'EUR')+(B?' · без ДДС':' · excl. VAT')}</span></span>
+     <span class="os">${'−'+cutPct(q)+(B?' · без ДДС':' · excl. VAT')}</span></span>
      <span class="op">${oldPrice(q)}+${money(q.fee,'EUR')}</span></button>`}).join('')}
    <button class="opt" data-monitor="none" data-on="${state.monitor==='none'?1:0}"><span class="tick"></span>
      <span><span class="ot">${B?'Не сега':'Not now'}</span><span class="os">${B?'Може да се заяви и по-късно.':'You can order it later.'}</span></span><span></span></button>
@@ -5206,7 +5209,7 @@ function Price(){
       ${oldPrice(p,0)}
       <span class="num" style="font-size:28px;color:var(--gold);line-height:1.15">${money0(p.fee,'EUR')}
        <span style="font-size:16px;color:var(--ink-3)">/ ${esc(L(p))}</span></span>
-      ${saveTag(p,0)}</div>`}).join('')}
+      ${saveTag(p)}</div>`}).join('')}
       <p class="quiet">${lang==='bg'
         ?'за марка, без ДДС, платими предварително. Уведомяваме ви за сходна чужда заявка, докато опозиционният срок още тече.'
         :'per mark, excl. VAT, payable in advance. We notify you of similar third-party applications while the opposition period is still open.'}</p>
