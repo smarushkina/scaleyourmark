@@ -6663,7 +6663,7 @@ function usrCard(){
 function usrWire(){
  const c=app.querySelector('#usrcard'); if(!c) return;
  const outs=()=>c.querySelectorAll('[data-usrout]').forEach(b=>b.onclick=async()=>{ b.disabled=true;
-  const {error}=await sb.from('profiles').update({marketing_optin:false}).eq('id',b.dataset.usrout); if(error) usrErr=error.message; await loadUsr(); });
+  const {error}=await sb.rpc('admin_marketing_optout',{p_user:b.dataset.usrout}); await loadUsr(); if(error){ usrErr=error.message; upd(); usrErr=null } });
  const upd=()=>{c.querySelector('#usr_list').innerHTML=usrListHtml(); outs()};
  c.querySelector('#usr_q').oninput=e=>{usrF.q=e.target.value;upd()}; c.querySelector('#usr_c').onchange=e=>{usrF.c=e.target.value;upd()};
  const h=[T2('Име','Name'),T2('Имейл','Email'),T2('Език','Language')];
