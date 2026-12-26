@@ -765,6 +765,34 @@ header.top.navtight .navacct span{position:absolute; width:1px; height:1px; over
   color:var(--ink-3); overflow-wrap:anywhere}
 /* Досие по преписка */
 .dossbtn{padding:7px 13px;font-size:13px;white-space:nowrap}
+/* Панел на телефон: всеки ред става карта, етикетът идва от data-label. */
+.admfilters{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px}
+.admacts{display:flex; flex-wrap:wrap; gap:6px; min-width:170px}
+.admacts .btn{padding:5px 12px; font-size:13px}
+@media (max-width:760px){
+ .admt, .admt tbody, .admt tr{display:block; width:100%}
+ .admt thead{display:none}
+ .admt tr{padding:14px 16px; border-bottom:1px solid var(--line)}
+ .admt tr:last-child{border-bottom:0}
+ .admt td, .admt td.r{display:block; padding:0 !important; border:0; text-align:left; white-space:normal !important}
+ .admt td + td{margin-top:8px}
+ .admt td[data-label]{display:flex; justify-content:space-between; gap:14px; align-items:baseline}
+ .admt td[data-label]::before{content:attr(data-label); font-size:13px; color:var(--ink-3); font-family:"Karla",sans-serif; flex:none}
+ .admt td[data-label] > *{text-align:right}
+ .admt td[data-label] + td[data-label]{margin-top:4px}
+ .admacts{min-width:0; gap:8px; margin-top:4px}
+ .admacts .btn{flex:1 1 calc(50% - 8px); min-height:44px; justify-content:center; font-size:14.5px; border-color:var(--line)}
+ .admfilters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .admfilters .field{min-width:0}
+ #admcard .pad, #admstat.pad, #officemsgs.pad{padding:18px 16px}
+ #adm_tl{display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ #adm_tl .btn{min-height:44px; padding:8px 10px !important; font-size:13.5px !important; gap:7px; text-align:left}
+ #adm_tl .btn .num{margin-left:auto}
+ #admcard input, #admcard select, #admstat select, #drawer input, #drawer select, #drawer textarea{font-size:16px; min-width:0}
+ #admcard input[type=checkbox], #drawer input[type=checkbox]{width:20px; height:20px; flex:none}
+ #adm_csv, #adm_csv2{min-height:44px}
+}
+@media (max-width:360px){ .admfilters, #adm_tl{grid-template-columns:minmax(0,1fr)} }
 .dosssec{border-top:1px solid var(--line);padding-top:14px;margin-top:4px}
 .dosskv{display:grid;grid-template-columns:minmax(150px,34%) minmax(0,1fr);gap:8px 18px;font-size:14.5px}
 .dosskv dt{font-weight:600;color:var(--ink-2)}
@@ -1178,17 +1206,6 @@ const STATUS={
    преписки от базата. Адвокатът вижда всички, защото политиката за четене
    на app.matters пуска is_lawyer(), а изгледът app.my_matters е
    security invoker и не филтрира сам.                                     */
-
-const CHECKLIST=[
- {ok:1,bg:'Отличителност — няма явно абсолютно основание по чл. 11 ЗМГО / чл. 7 EUTMR',en:'Distinctiveness — no obvious absolute ground under art. 11 BG TMA / art. 7 EUTMR'},
- {ok:1,bg:'Всички термини са от Хармонизираната база данни',en:'All terms come from the Harmonised Database'},
- {ok:0,bg:'Наименованието на заявителя съвпада с търговския регистър',en:'Applicant name matches the commercial register'},
- {ok:1,bg:'Пълномощно — подписано от лице с представителна власт',en:'Power of attorney — signed by a person with authority'},
- {ok:1,bg:'Декларация, че подписът е на заявителя — налична по преписката',en:'Declaration that the signature is the applicant’s — on file'},
- {ok:1,bg:'Проверка за конфликт на интереси — извършена',en:'Conflict of interest check — completed'},
- {ok:1,bg:'Приоритет — в 6-месечния срок или непретендиран',en:'Priority — within the six-month window or not claimed'},
- {ok:1,bg:'Плащането е потвърдено и осчетоводено',en:'Payment confirmed and reconciled'}
-];
 
 const TERMS=[
  {c:3,hdb:1,bg:'козметика',en:'cosmetics'},{c:3,hdb:1,bg:'сапуни',en:'soaps'},{c:3,hdb:1,bg:'парфюмерия',en:'perfumery'},
@@ -2690,10 +2707,10 @@ function acqRows(){
   const conv=r.all?Math.round(r.hand*100/r.all):0;
   return `<tr><td style="padding-left:22px"><strong>${esc(r.src)}</strong>${
      r.med&&r.med!=='—'?`<div class="quiet num">${esc(r.med)}</div>`:''}</td>
-   <td class="quiet">${esc(r.cmp)}</td>
-   <td class="num">${r.all}</td>
-   <td class="num">${r.hand}</td>
-   <td class="num r" style="padding-right:22px">${conv}%<div class="quiet num">${pct}% ${lang==='bg'?'от преписките':'of all matters'}</div></td></tr>`;
+   <td class="quiet" data-label="${T2('Кампания','Campaign')}">${esc(r.cmp)}</td>
+   <td class="num" data-label="${T2('Преписки','Matters')}">${r.all}</td>
+   <td class="num" data-label="${T2('Предадени','Handed over')}">${r.hand}</td>
+   <td class="num r" data-label="${T2('Реализация','Conversion')}" style="padding-right:22px"><div>${conv}%<div class="quiet num">${pct}% ${lang==='bg'?'от преписките':'of all matters'}</div></div></td></tr>`;
  }).join('');
 }
 
@@ -2705,7 +2722,7 @@ function acqCard(){
    <p class="quiet" style="margin:6px 0 0">${lang==='bg'
      ?'Брои се по данните, записани при създаването на преписката. Без бисквитки и без външен брояч — източникът идва от адреса, с който клиентът е отворил сайта.'
      :'Counted from the data recorded when the matter was created. No cookies and no third-party counter — the source comes from the address the client opened the site with.'}</p></div>
-  <div class="tblwrap"><table class="tbl"><thead><tr>
+  <div class="tblwrap"><table class="tbl admt"><thead><tr>
    <th style="padding-left:22px">${lang==='bg'?'Източник':'Source'}</th>
    <th>${lang==='bg'?'Кампания':'Campaign'}</th>
    <th>${lang==='bg'?'Преписки':'Matters'}</th>
@@ -3052,7 +3069,6 @@ function chrome(){
    <div class="nav-sub">${T('Вашият достъп','Your account')}</div>
    <ul class="nav-list">
     ${item('acct',label('acct'),NAVICON.user)}
-    ${isAdmin()?item('office',label('office'),NAVICON.panel):''}
    </ul>
    <div class="nav-sub">${T('Език','Language')}</div>
    <div class="lang nav-lang" role="group" aria-label="${T('Език','Language')}">
@@ -3062,8 +3078,7 @@ function chrome(){
   </div>`;
  document.getElementById('toolslinks').innerHTML=
    `<a class="navcta" href="${hrefFor('file')}" data-p="file"${here('file')}>${esc(label('file'))}</a>`
-  +`<a class="navacct" href="${hrefFor('acct')}" data-p="acct" title="${esc(label('acct'))}"${here('acct')}>${NAVICON.user.replace(' class="ic"','')}<span>${esc(label('acct'))}</span></a>`
-  +(isAdmin()?`<a class="navacct" href="${hrefFor('office')}" data-p="office" title="${esc(label('office'))}"${here('office')}>${NAVICON.panel.replace(' class="ic"','')}<span>${esc(label('office'))}</span></a>`:'');
+  +`<a class="navacct" href="${hrefFor('acct')}" data-p="acct" title="${esc(label('acct'))}"${here('acct')}>${NAVICON.user.replace(' class="ic"','')}<span>${esc(label('acct'))}</span></a>`;
  document.getElementById('toolslinks').classList.toggle('two', isAdmin());
  const brandA=document.getElementById('brandlink');
  brandA.href=hrefFor('why');
@@ -3076,7 +3091,7 @@ function chrome(){
 
  const fab=document.getElementById('fab');
  if(fab){
-  fab.hidden = (page==='file');
+  fab.hidden=(isAdmin()&&(page==='acct'||page==='dossier'))||((page==='file'));
   document.getElementById('fabtext').textContent = lang==='bg'?'Заявете марка':'File a trademark';
   fab.setAttribute('aria-label', lang==='bg'?'Към заявяването':'Start your application');
   fab.onclick=()=>go('file');
@@ -3096,20 +3111,21 @@ function chrome(){
    <a href="${hrefFor('terms')}" data-p="terms">${lang==='bg'?'Общи условия':'Terms and Conditions'}</a><a href="${hrefFor('privacy')}" data-p="privacy">${lang==='bg'?'Поверителност':'Privacy Policy'}</a><a href="${hrefFor('cookies')}" data-p="cookies">${lang==='bg'?'Бисквитки':'Cookie Policy'}</a></div>`;
  document.getElementById('foot').querySelectorAll('a[data-p]').forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.p)});
 }
-function go(p){ if(p==='office') admAsked=false; closeNav(); pwNotice=null; newsId=null; if(p!=='guides') guideStep=0;if(p==='office'&&!isAdmin())p='acct'; page=p;closeDrawer();window.scrollTo({top:0,behavior:'instant'});render()}
+function go(p){ if(p==='office') p='acct'; if(p==='acct') admAsked=false; closeNav(); pwNotice=null; newsId=null; if(p!=='guides') guideStep=0;page=p;closeDrawer();window.scrollTo({top:0,behavior:'instant'});render()}
 /* При пре-рисуване на същата стъпка се пази докъде е превъртял човекът.
    Иначе всяко натискане на бутон го връща в началото на пълномощното. */
 let renderKey='';
-function render(){if((page==='office'||page==='dossier')&&!isAdmin())page='acct';
+/* Панелът е част от „Профил“ на администратора; старият адрес /panel/ води там. */
+function render(){if(page==='office'||(page==='dossier'&&!isAdmin()))page='acct';
  if(page==='file') poaCheckFresh();
- if((page==='acct'||page==='office')&&remote&&auth&&!mattersAsked){loadMatters()}
- if(page==='office'&&remote&&auth&&isAdmin()&&!acqAsked){loadAcq()}
- if(page==='office'&&remote&&auth&&isAdmin()&&!admAsked){loadAdm()}
- if(page==='office'&&remote&&auth&&isAdmin()&&!clientsAsked){loadClients()}
+ if(page==='acct'&&remote&&auth&&!mattersAsked){loadMatters()}
+ if(page==='acct'&&remote&&auth&&isAdmin()&&!acqAsked){loadAcq()}
+ if(page==='acct'&&remote&&auth&&isAdmin()&&!admAsked){loadAdm()}
+ if(page==='acct'&&remote&&auth&&isAdmin()&&!clientsAsked){loadClients()}
  const key=page+'|'+state.step+'|'+guideStep+'|'+newsId;
  const sb=app.querySelector('.stepbody'), sh=app.querySelector('#poasheet'), sg=app.querySelector('#sugg');
  const keep={same:(key===renderKey), body:sb?sb.scrollTop:0, sheet:sh?sh.scrollTop:0, sugg:sg?sg.scrollTop:0, win:window.scrollY};
- chrome();app.innerHTML=({why:Why,services:Services,news:News,file:File_,guides:Guides,price:Price,about:About,mark:Mark,contact:Contact,acct:Acct,office:Office,dossier:Dossier,terms:Terms,privacy:Privacy,cookies:Cookies}[page]||Why)();wire();heroWire();whyWire();ptblLabels();
+ chrome();app.innerHTML=({why:Why,services:Services,news:News,file:File_,guides:Guides,price:Price,about:About,mark:Mark,contact:Contact,acct:Acct,dossier:Dossier,terms:Terms,privacy:Privacy,cookies:Cookies}[page]||Why)();wire();heroWire();whyWire();ptblLabels();
  /* Списъкът с предложения в стъпка 4 остава там, докъдето е превъртян —
     иначе след всяко избрано име скачаше в началото (при 50–1000 реда). */
  if(keep.same && keep.sugg){ const g=app.querySelector('#sugg'); if(g) g.scrollTop=keep.sugg }
@@ -6434,8 +6450,8 @@ function admListHtml(){
  if(admErr) return `<div class="caution" style="margin:16px">${T2('Списъкът не можа да се зареди: ','The list could not be loaded: ')}${esc(admErr)}</div>`;
  const rows=admRows();
  if(!rows.length) return `<p class="quiet pad" style="margin:0">${T2('Няма заявки по тези критерии.','No applications match these filters.')}</p>`;
- const B=(cls,attr,id,t)=>`<button class="btn ${cls}" ${attr}="${esc(id)}" style="padding:5px 12px;font-size:13px">${t}</button>`;
- return `<div class="tblwrap"><table class="tbl"><thead><tr>
+ const B=(cls,attr,id,t)=>`<button class="btn ${cls}" ${attr}="${esc(id)}">${t}</button>`;
+ return `<div class="tblwrap"><table class="tbl admt"><thead><tr>
    <th style="padding-left:22px">${T2('Състояние','State')}</th><th>${T2('Заявка','Application')}</th><th>${T2('Клиент','Client')}</th>
    <th>${T2('Процедура','Procedure')}</th><th>${T2('Създадена','Created')}</th><th style="padding-right:22px">${T2('Действия','Actions')}</th></tr></thead><tbody>
   ${rows.map(m=>{const c=m.client||{}, st=DBSTATUS[m.status];
@@ -6446,9 +6462,9 @@ function admListHtml(){
      ${m.deleted_at?`<div class="quiet" style="font-size:12.5px">${T2('изтрита ','deleted ')}${esc(dts(m.deleted_at))}${m.delete_reason?' · '+esc(m.delete_reason):''}</div>`:''}</td>
     <td><div style="min-width:150px"><strong style="font-size:14px">${esc(c.name||'—')}</strong>
      <div class="quiet" style="font-size:12.5px;word-break:break-all">${esc(c.email||'')}</div>${c.phone?`<div class="quiet" style="font-size:12.5px">${esc(c.phone)}</div>`:''}</div></td>
-    <td class="num">${ROUTES[m.route]?ROUTES[m.route].code:esc(m.route)}<div class="quiet" style="font-size:12.5px">${m.cls.length?T2('кл. ','cl. ')+m.cls.join(', '):'—'}</div></td>
-    <td class="quiet num" style="white-space:nowrap">${esc(admDay(m.created_at).split('-').reverse().join('.'))}</td>
-    <td style="padding-right:22px"><div style="display:flex;flex-wrap:wrap;gap:6px;min-width:170px">${m.deleted_at
+    <td class="num" data-label="${T2('Процедура','Procedure')}"><div>${ROUTES[m.route]?ROUTES[m.route].code:esc(m.route)}<div class="quiet" style="font-size:12.5px">${m.cls.length?T2('кл. ','cl. ')+m.cls.join(', '):'—'}</div></div></td>
+    <td class="quiet num" data-label="${T2('Създадена','Created')}" style="white-space:nowrap">${esc(admDay(m.created_at).split('-').reverse().join('.'))}</td>
+    <td style="padding-right:22px"><div class="admacts">${m.deleted_at
       ?B('btn-ghost','data-admrestore',m.id,T2('Възстановете','Restore'))
       :B('btn-ghost','data-peek',m.id,T2('Преглед','Preview'))
        +(m.status!=='draft'?B('btn-ghost','data-dossier',m.id,T2('Досие','File')):'')
@@ -6484,13 +6500,13 @@ function admStatHtml(){
  const med=days.length?(days[(days.length-1)>>1]+days[days.length>>1])/2:null;
  const tile=(t,v)=>`<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px"><div class="quiet" style="font-size:13px">${t}</div><div class="num" style="font-size:22px;margin-top:2px">${v}</div></div>`;
  const st=admStat(), pc=x=>n?Math.round(x*100/n)+'%':'—';
- return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">
+ return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px">
    ${tile(T2('Заявки','Applications'),n)}${tile(T2('Предадени','Submitted'),sub.length+' · '+pc(sub.length))}
    ${tile(T2('Платени','Paid'),rows.filter(m=>m.paid).length)}${tile(T2('Получени суми, с такси и ДДС','Received, incl. fees and VAT'),money(rows.reduce((s,m)=>s+admNet(m),0),'EUR'))}
    ${tile(T2('Дни до предаване (медиана)','Days to submission (median)'),med===null?'—':med.toLocaleString(lang==='bg'?'bg-BG':'en-GB',{maximumFractionDigits:1}))}</div>
-  <div class="tblwrap"><table class="tbl"><thead><tr><th>${esc(L(ADM_GROUP[admF.group]))}</th><th class="r">${T2('Общо','Total')}</th><th class="r">${T2('Дял','Share')}</th>
+  <div class="tblwrap"><table class="tbl admt"><thead><tr><th>${esc(L(ADM_GROUP[admF.group]))}</th><th class="r">${T2('Общо','Total')}</th><th class="r">${T2('Дял','Share')}</th>
    ${['red','yellow','green'].map(k=>`<th class="r">${esc(L(TL[k]))}</th>`).join('')}<th class="r">${T2('Получени суми','Received')}</th></tr></thead><tbody>
-   ${st.map(r=>`<tr><td>${esc(r.k)}</td><td class="r">${r.n}</td><td class="r">${pc(r.n)}</td><td class="r">${r.red}</td><td class="r">${r.yellow}</td><td class="r">${r.green}</td><td class="r">${money(r.sum,'EUR')}</td></tr>`).join('')||`<tr><td colspan="7" class="quiet">${T2('Няма данни.','No data.')}</td></tr>`}</tbody></table></div>
+   ${st.map(r=>`<tr><td style="font-weight:600">${esc(r.k)}</td>${[[T2('Общо','Total'),r.n],[T2('Дял','Share'),pc(r.n)],[L(TL.red),r.red],[L(TL.yellow),r.yellow],[L(TL.green),r.green],[T2('Получени суми','Received'),money(r.sum,'EUR')]].map(([l,v])=>`<td class="r" data-label="${esc(l)}">${v}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="7" class="quiet">${T2('Няма данни.','No data.')}</td></tr>`}</tbody></table></div>
   <p class="quiet" style="margin:0;font-size:13px">${T2('Статистиката следва търсенето и филтрите горе. Тестовите плащания не се броят.','The statistics follow the search and filters above. Test payments are not counted.')}${admF.group==='cls'?' '+T2('Заявка с няколко класа се брои във всеки от тях.','An application with several classes is counted in each.'):''}</p>`;
 }
 function admCsv(name,rows){
@@ -6515,7 +6531,7 @@ function admCard(){
    <div class="field" style="margin:0"><label for="adm_q">${T2('Търсене','Search')}</label>
     <input type="text" id="adm_q" data-admf="q" autocomplete="off" value="${esc(f.q)}" placeholder="${T2('Номер, марка, клиент, имейл, телефон, заявител, ЕИК, стока или услуга','Reference, mark, client, email, phone, applicant, company number, goods')}"></div>
    <div id="adm_tl" style="display:flex;gap:8px;flex-wrap:wrap">${admTlHtml()}</div>
-   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px">
+   <div class="admfilters">
     ${sel('route',T2('Процедура','Procedure'),o('',T2('Всички','All'),f.route)+Object.keys(ROUTES).map(k=>o(k,L(ROUTES[k]),f.route)).join(''))}
     ${sel('status',T2('Етап','Stage'),o('',T2('Всички','All'),f.status)+Object.keys(DBSTATUS).map(k=>o(k,L(DBSTATUS[k]),f.status)).join(''))}
     ${sel('kind',T2('Вид на знака','Kind of sign'),o('',T2('Всички','All'),f.kind)+Object.keys(MKIND).map(k=>o(k,L(MKIND[k]),f.kind)).join(''))}
@@ -6639,45 +6655,6 @@ async function admSetDeleted(id,del,reason){
  const {error}=await sb.rpc('admin_set_deleted',{p_matter:id,p_deleted:del,p_reason:reason||''});
  if(error){ const t=admErrText(error); if(!del){ admErr=t; admRefresh(); admErr=null } return t }
  mattersAsked=false; await loadAdm(); return null;
-}
-
-function Office(){
- return `${pageHead({bg:'Вътрешен изглед · само за адвоката',en:'Internal view · lawyer only'},
-  {bg:'Заявки на клиентите',en:'Client applications'},
-  {bg:'Всички заявки, състоянието им и статистика.',
-   en:'All applications, their state and statistics.'})}
- <section class="sec"><div class="wrap stack" style="gap:22px">
-  ${admCard()}
-  ${officeMsgs()}
-  ${acqCard()}
-  <div class="grid2">
-   <div class="card pad stack" style="gap:12px">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
-     <h3>${lang==='bg'?'Преглед · 2026-0412 · ORBITA':'Review · 2026-0412 · ORBITA'}</h3><span class="tag v">EUTM</span></div>
-    <div class="kicker">${lang==='bg'?'Контролен лист преди подаване':'Pre-filing checklist'}</div>
-    ${CHECKLIST.map(c=>`<div style="display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;font-size:14.5px;padding:5px 0;border-bottom:1px solid var(--line-2)">
-      <span style="color:var(--${c.ok?'teal':'amber'});font-weight:700">${c.ok?'✓':'!'}</span>
-      <span style="color:var(--ink-2)">${esc(L(c))}</span></div>`).join('')}
-    <div class="caution">${lang==='bg'
-      ?'Заявителят е въвел „Орбита ЕООД“, а в търговския регистър е „ОРБИТА БГ“ ЕООД. Полето се връща за корекция — несъответствието води до нередовност.'
-      :'The applicant entered "Orbita EOOD"; the register says "ORBITA BG" EOOD. The field goes back for correction — a mismatch triggers a deficiency.'}</div>
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
-     <button class="btn btn-ghost" data-setstatus="returned">${lang==='bg'?'Върни за корекция':'Return for correction'}</button>
-     <button class="btn btn-primary" data-setstatus="filed">${lang==='bg'?'Подай във ведомството':'File with the office'}</button></div>
-   </div>
-   <div class="card pad stack" style="gap:10px"><h3>${lang==='bg'?'Действия при подаване':'Actions at filing'}</h3>
-    <div class="rows">
-     ${[[{bg:'Плащане на държавната такса',en:'Pay the official fee'},{bg:'От текуща сметка в СЕСИС (EUIPO); равнява се през Me API.',en:'From the EUIPO current account; reconciled through the Me API.'}],
-        [{bg:'Вписване на входящ номер и дата',en:'Record file number and date'},{bg:'Оттам тръгват всички срокове и уведомления.',en:'Every deadline and alert runs from there.'}],
-        [{bg:'Срок за такса — България',en:'Fee deadline — Bulgaria'},{bg:'14 дни от подаването, иначе двоен размер. Следи се автоматично.',en:'14 days from filing, otherwise it doubles. Tracked automatically.'}],
-        [{bg:'Архивиране на преписката',en:'Archive the matter'},{bg:'Заявка, пълномощно, декларация, фактура и одитна следа в едно досие.',en:'Application, power of attorney, declaration, invoice and audit trail in one file.'}]]
-       .map(([a,b])=>`<div class="row" style="align-items:start"><span style="font-weight:600;font-size:14.5px;max-width:16ch">${esc(L(a))}</span>
-         <span class="quiet" style="flex:1;text-align:right">${esc(L(b))}</span></div>`).join('')}</div>
-    <p class="quiet">${lang==='bg'?'Изгледът не е достъпен за клиенти. В производството достъпът е с роли и всяко действие се записва в одитната следа.'
-                                 :'Not available to clients. In production access is role-based and every action is written to the audit trail.'}</p>
-   </div>
-  </div>
- </div></section>`;
 }
 
 /* Речници за четимите имена на стойностите от базата. Непозната стойност
@@ -6804,7 +6781,7 @@ function dossierRows(d){
 }
 
 function Dossier(){
- const back=`<button class="btn btn-ghost" id="doss_back">${lang==='bg'?'← Към панела':'← Back to the panel'}</button>`;
+ const back=`<button class="btn btn-ghost" id="doss_back">${lang==='bg'?'← Към заявките':'← Back to applications'}</button>`;
  if(!dossier) return `${pageHead({bg:'Досие',en:'File'},{bg:'Няма избрана преписка',en:'No matter selected'},null)}
   <section class="sec"><div class="wrap">${back}</div></section>`;
  if(dossier.loading) return `${pageHead({bg:'Досие',en:'File'},{bg:'Зареждаме преписката',en:'Loading the matter'},null)}
@@ -6977,6 +6954,31 @@ async function sendMatterMsg(){
  }
  msgBusy=false; render();
 }
+/* Собствените заявки на влезлия. При администратор стоят под панела и само ако има такива. */
+function acctOwn(rows){
+ return `<div class="acctbar">
+   <h2 style="margin:0;font-size:clamp(20px,2.2vw,24px)">${lang==='bg'?'Моите заявки':'My applications'}</h2>
+   <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <button class="btn btn-gold" data-monafter="1">${lang==='bg'?'Мониторинг на марка':'Trademark monitoring'}</button>
+    <button class="btn btn-primary" id="newmark">${lang==='bg'?'+ Заяви нова марка':'+ File a new trademark'}</button></div>
+  </div>
+  <div class="card" style="overflow:hidden"><div class="tblwrap"><table class="tbl">
+   <thead><tr><th style="padding-left:22px">${lang==='bg'?'Марка':'Mark'}</th><th>${lang==='bg'?'Процедура':'Procedure'}</th><th>${lang==='bg'?'Класове':'Classes'}</th>
+    <th>${lang==='bg'?'Състояние':'Status'}</th><th style="text-align:right;padding-right:22px">${lang==='bg'?'Такса':'Fee'}</th></tr></thead>
+   <tbody>${rows}</tbody></table></div></div>
+  ${remote && matters && matters.length ? msgCard() : ''}
+  <div class="card pad stack" style="gap:11px">
+   <div class="kicker">${lang==='bg'?'Документи и следващи стъпки':'Documents and what follows'}</div>
+   <p class="quiet" style="font-size:15px">${lang==='bg'
+     ?'Изображението на марката и пълномощното се прикачват към преписката при предаването и оттам нататък се пазят при адвоката. Фактурата се издава след плащането.'
+     :'The mark image and the power of attorney are attached to the matter on handover and are kept with the lawyer from then on. The invoice is issued after payment.'}</p>
+   <p class="quiet" style="font-size:15px">${lang==='bg'
+     ?'След предаването адвокатът проверява преписката лично и се свързва с вас — за коригиращи действия, ако нещо трябва да се допълни или поправи, или за потвърждение, че заявката ще бъде подадена.'
+     :'After handover the lawyer checks the matter personally and contacts you — either for corrections, if something needs to be completed or amended, or to confirm that the application will be filed.'}</p>
+   <button class="btn btn-quiet" id="reset" style="align-self:start;padding:6px 0">${
+     lang==='bg'?'Започнете нова заявка — черновата остава запазена':'Start a new application — your draft stays saved'}</button>
+  </div>`;
+}
 function Acct(){
  const f=officialFee();
  /* При смяна на забравена парола връзката вече е влязла в профила, тоест auth
@@ -7002,7 +7004,7 @@ function Acct(){
   rows=`<tr><td colspan="5" style="padding-left:22px" class="quiet">${lang==='bg'
      ?'Още няма преписки. Започнете от „Заявяване“.':'No matters yet. Start under “Filing”.'}</td></tr>`;
  } else {
-  rows=matters.map(m=>{
+  rows=matters.filter(canMsg).map(m=>{
    const fe=feeOf(m.route, m.class_count, m.colour_claimed);
    const st=STATUS[m.status]||STATUS.draft;
    const open=m.status==='draft' && state.matter_id===m.id;
@@ -7023,7 +7025,7 @@ function Acct(){
   }).join('');
  }
 
- return `${pageHead({bg:'Профил',en:'Account'},{bg:'Моите заявки',en:'My applications'},
+ return `${pageHead({bg:'Профил',en:'Account'},isAdmin()?{bg:'Заявки на клиентите',en:'Client applications'}:{bg:'Моите заявки',en:'My applications'},
   {bg:'Всяка преписка с текущото си състояние, следващия срок и документите по нея.',
    en:'Every matter with its current status, the next deadline and its documents.'})}
  <section class="sec"><div class="wrap stack" style="gap:22px">
@@ -7033,28 +7035,9 @@ function Acct(){
     <div class="quiet">${esc(auth.email)}${auth.phone?' · '+esc(auth.phone):''}</div></div>
    <button class="btn btn-ghost" id="signout" style="padding:8px 15px;font-size:13.5px">${lang==='bg'?'Изход':'Sign out'}</button>
   </div>
-  <div class="acctbar">
-   <h2 style="margin:0;font-size:clamp(20px,2.2vw,24px)">${lang==='bg'?'Моите заявки':'My applications'}</h2>
-   <div style="display:flex;gap:10px;flex-wrap:wrap">
-    <button class="btn btn-gold" data-monafter="1">${lang==='bg'?'Мониторинг на марка':'Trademark monitoring'}</button>
-    <button class="btn btn-primary" id="newmark">${lang==='bg'?'+ Заяви нова марка':'+ File a new trademark'}</button></div>
-  </div>
-  <div class="card" style="overflow:hidden"><div class="tblwrap"><table class="tbl">
-   <thead><tr><th style="padding-left:22px">${lang==='bg'?'Марка':'Mark'}</th><th>${lang==='bg'?'Процедура':'Procedure'}</th><th>${lang==='bg'?'Класове':'Classes'}</th>
-    <th>${lang==='bg'?'Състояние':'Status'}</th><th style="text-align:right;padding-right:22px">${lang==='bg'?'Такса':'Fee'}</th></tr></thead>
-   <tbody>${rows}</tbody></table></div></div>
-  ${remote && matters && matters.length ? msgCard() : ''}
-  <div class="card pad stack" style="gap:11px">
-   <div class="kicker">${lang==='bg'?'Документи и следващи стъпки':'Documents and what follows'}</div>
-   <p class="quiet" style="font-size:15px">${lang==='bg'
-     ?'Изображението на марката и пълномощното се прикачват към преписката при предаването и оттам нататък се пазят при адвоката. Фактурата се издава след плащането.'
-     :'The mark image and the power of attorney are attached to the matter on handover and are kept with the lawyer from then on. The invoice is issued after payment.'}</p>
-   <p class="quiet" style="font-size:15px">${lang==='bg'
-     ?'След предаването адвокатът проверява преписката лично и се свързва с вас — за коригиращи действия, ако нещо трябва да се допълни или поправи, или за потвърждение, че заявката ще бъде подадена.'
-     :'After handover the lawyer checks the matter personally and contacts you — either for corrections, if something needs to be completed or amended, or to confirm that the application will be filed.'}</p>
-   <button class="btn btn-quiet" id="reset" style="align-self:start;padding:6px 0">${
-     lang==='bg'?'Започнете нова заявка — черновата остава запазена':'Start a new application — your draft stays saved'}</button>
-  </div></div></section>`;
+  ${isAdmin()?admCard()+officeMsgs()+acqCard():''}
+  ${isAdmin()&&!msgMatters().length?'':acctOwn(rows)}
+</div></section>`;
 }
 
 /* ---------- wiring ---------- */
@@ -7090,7 +7073,7 @@ function wire(){
  const nli=app.querySelector('#nl'); if(nli) nli.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault(); doNewsletter()}};
  admWire();
  app.querySelectorAll('[data-dossier]').forEach(b=>b.onclick=()=>openDossier(b.dataset.dossier));
- const dbk=app.querySelector('#doss_back'); if(dbk) dbk.onclick=()=>{dossier=null;go('office')};
+ const dbk=app.querySelector('#doss_back'); if(dbk) dbk.onclick=()=>{dossier=null;go('acct')};
  const ddc=app.querySelector('#doss_doc');  if(ddc) ddc.onclick=()=>dossierDownloadDoc();
  const dim=app.querySelector('#doss_img');  if(dim) dim.onclick=()=>dossierDownloadImage();
  const vl=id=>{const e=app.querySelector('#'+id); return e?e.value:''};
@@ -7197,7 +7180,6 @@ function wire(){
      syncState={type:'err',text:lang==='bg'?'Първо напишете име и качество.':'Enter the name and capacity first.'};
      render();return}
    state.signed_at=new Date().toISOString(); syncState=null; save(); render()};
- app.querySelectorAll('[data-setstatus]').forEach(b=>b.onclick=()=>{state.status=b.dataset.setstatus;if(state.status==='returned'){state.step=5}save();render()});
  app.querySelectorAll('[data-route]').forEach(el=>el.onclick=()=>{state.route=el.dataset.route;
    // при марка на ЕС „комбинирана“ не съществува — знакът минава към фигуративна
    if(state.route==='eutm' && state.kind==='comb') state.kind='fig';
@@ -7792,7 +7774,7 @@ let routeKnown=true, routeFirst=true, routeFromPop=false;
 
 function pathFor(p,lg,extra){
  p=p||page; lg=lg||lang; extra=extra||{};
- if(p==='dossier') p='office';
+ if(p==='dossier') p='acct';
  const s=(SLUG[p]||SLUG.why)[lg];
  let out='/'+(lg==='en'?'en/':'')+(s?s+'/':'');
  const nid=('news' in extra)?extra.news:(p===page?newsId:null);
@@ -7833,7 +7815,7 @@ function applyPath(pathname){
 
 function seoCut(t,n){ t=String(t||'').replace(/\s+/g,' ').trim(); return t.length<=n?t:t.slice(0,n-1).replace(/[\s,.;:–-]+\S*$/,'')+'…' }
 function seoNow(){
- const p=(page==='dossier')?'office':page;
+ const p=(page==='dossier')?'acct':page;
  const base=(SEO[p]||SEO.why)[lang];
  const post=(p==='news'&&newsId)?POSTS.find(x=>x.id===newsId):null;
  const gs=(p==='guides'&&guideStep&&GUIDE[guideStep])?STEPS[guideStep-1]:null;
