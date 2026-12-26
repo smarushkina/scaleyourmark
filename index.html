@@ -6468,6 +6468,7 @@ function admListHtml(){
       ?B('btn-ghost','data-admrestore',m.id,T2('Възстановете','Restore'))
       :B('btn-ghost','data-peek',m.id,T2('Преглед','Preview'))
        +(m.status!=='draft'?B('btn-ghost','data-dossier',m.id,T2('Досие','File')):'')
+       +B('btn-ghost','data-admdl',m.id,T2('Изтеглете','Download'))
        +B('btn-ghost','data-admedit',m.id,T2('Редактирайте','Edit'))
        +B('btn-quiet','data-admdel',m.id,T2('Изтрийте','Delete'))}</div></td></tr>`}).join('')}</tbody></table></div>`;
 }
@@ -6555,7 +6556,7 @@ function admWireRows(){
  const on=(s,f)=>app.querySelectorAll('#admcard ['+s+']').forEach(b=>b.onclick=()=>f(b.getAttribute(s)));
  on('data-admtl',k=>{admF.tl=k;admRefresh()});
  on('data-peek',openPeek); on('data-dossier',openDossier);
- on('data-admedit',openAdmEdit); on('data-admdel',id=>openAdmDelete(id)); on('data-admrestore',id=>admSetDeleted(id,false,''));
+ on('data-admdl',openAdmDownload); on('data-admedit',openAdmEdit); on('data-admdel',id=>openAdmDelete(id)); on('data-admrestore',id=>admSetDeleted(id,false,''));
 }
 function admWire(){
  if(!app.querySelector('#admcard')) return;
@@ -6651,6 +6652,125 @@ function openAdmDelete(id){
   const err=await admSetDeleted(id,true,d.querySelector('#ad_reason').value);
   if(err){ e.target.disabled=false; d.querySelector('#ae_msg').innerHTML=`<div class="caution">${esc(err)}</div>` } else closeDrawer(); };
 }
+/* ---------- изтегляне на заявката с пълномощното и логото --------------
+   Заявката се сглобява като PDF в браузъра. Пълномощното се дава двойно:
+   подписаният оригинал (HTML, непроменен — отпечатъкът SHA-256 важи за него)
+   и копие в PDF, което се отваря и на телефон. Логото е файлът на клиента.
+   Библиотеката за PDF е голяма, затова се зарежда чак тук, от самия сайт.  */
+let pdfLibP=null;
+function pdfLib(){
+ if(pdfLibP) return pdfLibP;
+ const add=src=>new Promise((ok,no)=>{const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=()=>no(new Error('pdf')); document.head.appendChild(s)});
+ pdfLibP=add('/pdfmake-0.2.23.min.js').then(()=>add('/pdfmake-0.2.23.fonts.js')).then(()=>window.pdfMake);
+ pdfLibP.catch(()=>{pdfLibP=null});
+ return pdfLibP;
+}
+async function pdfBlob(def){
+ const lib=await pdfLib();
+ return new Promise((ok,no)=>{ const t=setTimeout(()=>no(new Error('pdf')),30000);
+  try{ lib.createPdf(def).getBlob(b=>{clearTimeout(t);ok(b)}) }catch(e){ clearTimeout(t); no(e) } });
+}
+const blobDataUrl=b=>new Promise((ok,no)=>{const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>no(new Error('read')); r.readAsDataURL(b)});
+/* Данните в черновата живеят в step_state, а на предадената — в таблиците. */
+function dlData(m,sum){
+ const d=Object.assign({}, sum||{}, {ss:m.step_state||{}, status:m.status});
+ if(m.status==='draft'){
+  d.applicants=String(m.ap.name||'').trim()?[{kind:m.ap.kind,legal_name:m.ap.name,reg_number:m.ap.id,country:m.ap.country,address:m.ap.addr}]:[];
+  d.classes=m.cls; d.terms=m.tt.map(t=>({class:t.c,term:t.t}));
+  if(!d.ss.poa_signed_at) d.power_of_attorney=null;
+ }
+ return d;
+}
+async function dlAppPdf(d,img){
+ const line={hLineWidth:()=>.5,vLineWidth:()=>0,hLineColor:()=>'#DFD5C4',paddingTop:()=>4,paddingBottom:()=>4,paddingLeft:()=>0,paddingRight:()=>6};
+ const tbl=rows=>({table:{widths:['34%','*'],body:rows.map(([k,v])=>[{text:String(k),bold:true},{text:String(v)}])},layout:line});
+ const c=[{text:T2('Заявка за марка ','Trademark application ')+(d.ref||''),style:'h1'},
+  {text:'ScaleYourMark · '+T2('изтеглено на ','downloaded on ')+dts(new Date().toISOString())+(d.status==='draft'?' · '+T2('ЧЕРНОВА, още непредадена','DRAFT, not yet submitted'):''),color:'#6A6155',fontSize:9,margin:[0,0,0,8]}];
+ if(img) c.push({image:img,fit:[200,160],margin:[0,4,0,8]});
+ dossierRows(d).forEach(s=>{ if(s.pairs.length) c.push({text:L(s.t),style:'h2'},tbl(s.pairs.map(([k,v])=>[L(k),v]))) });
+ const by={}; (d.terms||[]).forEach(t=>(by[t.class]=by[t.class]||[]).push(t.term));
+ const cl=Object.keys(by).sort((a,b)=>a-b);
+ if(cl.length) c.push({text:T2('Стоки и услуги','Goods and services'),style:'h2'},tbl(cl.map(k=>[T2('Клас ','Class ')+k,by[k].join('; ')])));
+ return pdfBlob({pageSize:'A4',pageMargins:[50,50,50,50],content:c,defaultStyle:{fontSize:10.5,lineHeight:1.2},
+  styles:{h1:{fontSize:17,bold:true,margin:[0,0,0,3]},h2:{fontSize:12,bold:true,margin:[0,14,0,4]}},info:{title:String(d.ref||'')},
+  footer:(p,n)=>({text:(d.ref||'')+' · '+p+'/'+n,alignment:'center',fontSize:8,color:'#6A6155',margin:[0,18,0,0]})});
+}
+/* Подписаният документ се чете, без да се изпълнява нищо от него. */
+async function dlPoaPdf(html,hash,ref){
+ const doc=new DOMParser().parseFromString(html,'text/html');
+ const run=(n,o)=>[...n.childNodes].flatMap(x=>x.nodeType===3?[Object.assign({text:x.nodeValue.replace(/[ \t\r\n]+/g,' ')},o)]
+   :x.nodeType!==1?[]:x.tagName==='BR'?[{text:'\n'}]:run(x,/^(B|STRONG)$/.test(x.tagName)?Object.assign({},o,{bold:true}):o));
+ const c=[];
+ (doc.querySelector('.sheet-body')||doc.body).querySelectorAll('h4,h5,p,hr,img,.sigline').forEach(e=>{
+  if(e.tagName==='HR') c.push({canvas:[{type:'line',x1:0,y1:0,x2:495,y2:0,lineWidth:.5,lineColor:'#D9D4C8'}],margin:[0,5,0,7]});
+  else if(e.tagName==='IMG'){ if(/^data:image\/(png|jpe?g);base64,/.test(e.getAttribute('src')||'')) c.push({image:e.getAttribute('src'),fit:[150,52],margin:[0,2,0,2]}) }
+  else { const h=/^H/.test(e.tagName), t=run(e,{}); if(t.length){ t[0].text=t[0].text.replace(/^\s+/,''); c.push({text:t,alignment:h?'center':'left',bold:h||undefined,fontSize:h?12:e.classList.contains('sub')?8.5:10,margin:[0,h?4:0,0,h?6:5]}) } }
+ });
+ if(!c.length) throw new Error('poa');
+ /* Датата, подписът и печатът вървят заедно — подпис сам на нова страница подвежда. */
+ const at=c.map(x=>!!x.canvas).lastIndexOf(true), body=at>0?[...c.slice(0,at),{unbreakable:true,stack:c.slice(at)}]:c;
+ return pdfBlob({pageSize:'A4',pageMargins:[50,40,50,55],content:body,defaultStyle:{lineHeight:1.15},info:{title:'Пълномощно '+(ref||'')},
+  footer:()=>({text:'Копие в PDF. Подписаният електронен оригинал е HTML файлът към преписката.'+(hash?'\nSHA-256 на оригинала: '+hash:''),fontSize:7.5,color:'#6A6155',alignment:'center',margin:[50,14,50,0]})});
+}
+/* ZIP без компресия: файловете вътре и без това са компресирани. */
+const crcT=(()=>{const t=new Uint32Array(256); for(let n=0;n<256;n++){let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0} return t})();
+const crc32=u=>{let c=0xFFFFFFFF; for(let i=0;i<u.length;i++) c=crcT[(c^u[i])&255]^(c>>>8); return (c^0xFFFFFFFF)>>>0};
+async function zipBlob(files){
+ const out=[], dir=[]; let off=0; const now=new Date();
+ const tm=now.getHours()<<11|now.getMinutes()<<5|now.getSeconds()>>1, dt=(now.getFullYear()-1980)<<9|(now.getMonth()+1)<<5|now.getDate();
+ for(const f of files){
+  const u=new Uint8Array(await f.blob.arrayBuffer()), nm=new TextEncoder().encode(f.name), crc=crc32(u);
+  const head=(sig,c)=>{ const b=new DataView(new ArrayBuffer(c?46:30)); let p=0; const w2=v=>{b.setUint16(p,v,true);p+=2}, w4=v=>{b.setUint32(p,v,true);p+=4};
+   w4(sig); if(c) w2(20); w2(20); w2(0x0800); w2(0); w2(tm); w2(dt); w4(crc); w4(u.length); w4(u.length); w2(nm.length); w2(0); if(c){w2(0);w2(0);w2(0);w4(0);w4(off)} return b.buffer };
+  dir.push(head(0x02014b50,true),nm); out.push(head(0x04034b50,false),nm,u); off+=30+nm.length+u.length;
+ }
+ const size=dir.reduce((s,x)=>s+x.byteLength,0), e=new DataView(new ArrayBuffer(22));
+ e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,size,true); e.setUint32(16,off,true);
+ return new Blob([...out,...dir,e.buffer],{type:'application/zip'});
+}
+async function dlPrepare(m){
+ const files=[], notes=[], ref=m.ref||'zayavka';
+ const {data,error}=await sb.rpc('matter_summary',{p_matter:m.id}); if(error||!data) throw error||new Error('summary');
+ const d=dlData(m,data), docs=Array.isArray(data.documents)?data.documents:[];
+ const get=async k=>{const r=await sb.storage.from('matter-files').download(k); if(r.error) throw r.error; return r.data};
+ const imgs=docs.filter(x=>x.kind==='mark_image'), key=(m.step_state||{}).img&&m.step_state.img.storage_key;
+ const im=imgs.find(x=>x.storage_key===key)||imgs[imgs.length-1]; let logo=null, pic=null;
+ if(im) try{ logo=await get(im.storage_key); if(/\.(png|jpe?g)$/i.test(im.storage_key)) pic=await blobDataUrl(new Blob([logo],{type:/png$/i.test(im.storage_key)?'image/png':'image/jpeg'})) }
+  catch(e){ notes.push(T2('Логото не можа да се изтегли.','The logo could not be downloaded.')) }
+ else if(m.kind&&m.kind!=='word') notes.push(T2('Към заявката няма качено лого.','There is no logo attached to the application.'));
+ try{ let b; try{ b=await dlAppPdf(d,pic) }catch(e){ if(!pic) throw e; b=await dlAppPdf(d,null) }
+  files.push({label:T2('Заявка (PDF)','Application (PDF)'),name:ref+' - '+T2('заявка','application')+'.pdf',blob:b}) }
+ catch(e){ notes.push(T2('Заявката не можа да се подготви като PDF.','The application could not be prepared as a PDF.')) }
+ const pid=d.power_of_attorney&&d.power_of_attorney.document_id, po=pid&&docs.find(x=>x.id===pid);
+ if(po){ try{ const b=await get(po.storage_key), n=ref+' - '+T2('пълномощно','power of attorney');
+   if(/\.html$/i.test(po.storage_key)){
+    try{ files.push({label:T2('Пълномощно (PDF, копие)','Power of attorney (PDF, copy)'),name:n+'.pdf',blob:await dlPoaPdf(await b.text(),String(po.sha256||'').trim(),ref)}) }
+    catch(e){ notes.push(T2('Копието на пълномощното в PDF не можа да се подготви. Подписаният оригинал е наличен.','The PDF copy of the power of attorney could not be prepared. The signed original is available.')) }
+    files.push({label:T2('Пълномощно (подписан оригинал)','Power of attorney (signed original)'),name:n+T2(' - подписан оригинал',' - signed original')+'.html',blob:b});
+   } else files.push({label:T2('Пълномощно','Power of attorney'),name:n+'.'+po.storage_key.split('.').pop(),blob:b}) }
+  catch(e){ notes.push(T2('Пълномощното не можа да се изтегли.','The power of attorney could not be downloaded.')) } }
+ else notes.push(T2('Към заявката няма файл с подписано пълномощно.','There is no signed power of attorney file for this application.'));
+ if(logo) files.push({label:T2('Лого','Logo'),name:ref+' - '+T2('лого','logo')+'.'+im.storage_key.split('.').pop(),blob:logo});
+ return {files,notes};
+}
+/* Файловете се подготвят първо, а изтеглянето тръгва от самото натискане:
+   телефоните спират изтегляне, което не идва направо от докосване.       */
+async function openAdmDownload(id){
+ const m=(adm||[]).find(x=>x.id===id); if(!m) return;
+ const head=`<div class="kicker">${esc(m.ref)}</div><h2 style="margin:8px 0 14px">${T2('Изтегляне на заявката','Download application')}</h2>`;
+ const d=admDrawer(head+`<p id="dl_wait" role="status">${T2('Подготвяме файловете…','Preparing the files…')}</p>`), wait=d.querySelector('#dl_wait');
+ let r, zip; try{ r=await dlPrepare(m); if(r.files.length) zip=await zipBlob(r.files) }catch(e){ r=null }
+ if(!wait.isConnected || !d.classList.contains('open')) return;      // панелът е затворен или сменен
+ if(!r||!zip){ wait.outerHTML=`<div class="caution">${T2('Файловете не можаха да се подготвят. Опитайте отново.','The files could not be prepared. Please try again.')}</div>`; return }
+ const kb=b=>b.size<1048576?Math.max(1,Math.round(b.size/1024))+' KB':(b.size/1048576).toFixed(1)+' MB';
+ wait.outerHTML=`${r.notes.length?`<div class="caution" style="margin-bottom:14px">${r.notes.map(esc).join('<br>')}</div>`:''}
+  <button class="btn btn-primary" id="dl_zip" style="width:100%;justify-content:center;min-height:48px">${T2('Изтеглете всичко (ZIP)','Download everything (ZIP)')} · ${kb(zip)}</button>
+  <h4 style="margin:22px 0 10px">${T2('Или поотделно','Or one by one')}</h4>
+  <div class="stack" style="gap:8px">${r.files.map((f,i)=>`<button class="btn btn-ghost" data-dlf="${i}" style="width:100%;justify-content:space-between;min-height:48px;text-align:left"><span>${esc(f.label)}</span><span class="quiet num" style="flex:none">${kb(f.blob)}</span></button>`).join('')}</div>`;
+ d.querySelector('#dl_zip').onclick=()=>saveBlob(zip,m.ref+'.zip');
+ d.querySelectorAll('[data-dlf]').forEach(b=>b.onclick=()=>{const f=r.files[+b.dataset.dlf]; saveBlob(f.blob,f.name)});
+}
+
 async function admSetDeleted(id,del,reason){
  const {error}=await sb.rpc('admin_set_deleted',{p_matter:id,p_deleted:del,p_reason:reason||''});
  if(error){ const t=admErrText(error); if(!del){ admErr=t; admRefresh(); admErr=null } return t }
@@ -6663,7 +6783,8 @@ const MKIND={word:{bg:'Словна',en:'Word'},
              figurative:{bg:'Фигуративна (несловна)',en:'Figurative'},
              combined:{bg:'Комбинирана',en:'Combined'},
              other:{bg:'Друг вид',en:'Other'}};
-const AKIND={company:{bg:'Юридическо лице',en:'Legal entity'},
+const AKIND={legal:{bg:'Юридическо лице',en:'Legal entity'},natural:{bg:'Физическо лице',en:'Individual'},
+             company:{bg:'Юридическо лице',en:'Legal entity'},
              person:{bg:'Физическо лице',en:'Individual'},
              sole_trader:{bg:'Едноличен търговец',en:'Sole trader'}};
 const PMETH={declared:{bg:'Декларация, подписана на страницата',en:'Declaration signed on the page'},
@@ -6748,6 +6869,7 @@ function dossierRows(d){
    kv({bg:'Наименование',en:'Name'}, ap.legal_name),
    kv({bg:'Вид',en:'Kind'}, lbl(AKIND,ap.kind)),
    kv({bg:'Идентификатор',en:'Registration number'}, ap.reg_number),
+   kv({bg:'Управител / законен представител',en:'Legal representative'}, ap.kind!=='natural'&&d.ss&&d.ss.applicant?(d.ss.applicant.rep||''):''),
    kv({bg:'Държава',en:'Country'}, ap.country),
    kv({bg:'Седалище и адрес на управление',en:'Registered office'}, d.ss&&d.ss.applicant?(d.ss.applicant.seat||''):''),
    kv({bg:'Адрес за кореспонденция',en:'Address for service'}, ap.address),
@@ -6864,7 +6986,7 @@ function saveBlob(blob,name){
  const u=URL.createObjectURL(blob);
  const a=document.createElement('a');
  a.href=u; a.download=name; document.body.appendChild(a); a.click();
- setTimeout(()=>{URL.revokeObjectURL(u); a.remove()},1500);
+ a.remove(); setTimeout(()=>URL.revokeObjectURL(u),60000);   // iPhone пита преди изтегляне
 }
 function dossierDownloadDoc(){
  if(!dossier||!dossier.data) return;
