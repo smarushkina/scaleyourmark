@@ -784,11 +784,11 @@ header.top.navtight .navacct span{position:absolute; width:1px; height:1px; over
  .admacts .btn{flex:1 1 calc(50% - 8px); min-height:44px; justify-content:center; font-size:14.5px; border-color:var(--line)}
  .admfilters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  .admfilters .field{min-width:0}
- #admcard .pad, #admstat.pad, #officemsgs.pad{padding:18px 16px}
+ #admcard .pad, #admstat.pad, #officemsgs.pad, #usrcard .pad{padding:18px 16px}
  #adm_tl{display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  #adm_tl .btn{min-height:44px; padding:8px 10px !important; font-size:13.5px !important; gap:7px; text-align:left}
  #adm_tl .btn .num{margin-left:auto}
- #admcard input, #admcard select, #admstat select, #drawer input, #drawer select, #drawer textarea{font-size:16px; min-width:0}
+ #usrcard input, #usrcard select, #admcard input, #admcard select, #admstat select, #drawer input, #drawer select, #drawer textarea{font-size:16px; min-width:0}
  #admcard input[type=checkbox], #drawer input[type=checkbox]{width:20px; height:20px; flex:none}
  #adm_csv, #adm_csv2{min-height:44px}
 }
@@ -1651,7 +1651,7 @@ async function adoptSession(session){
  const u=session.user;
  let prof=null;
  try{
-  const q = sb.from('profiles').select('full_name,phone,is_lawyer,email').eq('id',u.id).maybeSingle();
+  const q = sb.from('profiles').select('full_name,phone,is_lawyer,email,marketing_optin').eq('id',u.id).maybeSingle();
   const r = await Promise.race([q, new Promise(res=>setTimeout(()=>res({data:null}), 8000))]);
   prof = r && r.data;
  }catch(e){}
@@ -1660,7 +1660,7 @@ async function adoptSession(session){
         email:(prof&&prof.email)||u.email||'',
         name:(prof&&prof.full_name)||meta.full_name||u.email||'',
         phone:(prof&&prof.phone)||meta.phone||'',
-        admin:!!(prof&&prof.is_lawyer) };
+        admin:!!(prof&&prof.is_lawyer), mk:!!(prof&&prof.marketing_optin) };
 }
 
 async function signOut(){
@@ -1674,7 +1674,7 @@ async function signOut(){
     Тя остава на сървъра и се връща при следващ вход. */
  if(saved && remote){ state=JSON.parse(JSON.stringify(BLANK)); matterOk=false; saveLocal(); }
  if(remote && sb){ sb.auth.signOut().catch(()=>{}) }
- auth=null; matterMsgs=[]; ownIds=null; adm=null; admAsked=false; acq=null; acqAsked=false; clients=null; clientsAsked=false; msgRef=null; msgText=''; msgNote=null; matters=null; mattersAsked=false;
+ auth=null; matterMsgs=[]; ownIds=null; adm=null; admAsked=false; usr=null; usrAsked=false; acq=null; acqAsked=false; clients=null; clientsAsked=false; msgRef=null; msgText=''; msgNote=null; matters=null; mattersAsked=false;
  saveAuth(null); authTab='login'; authMsg=null; go('acct');
 }
 
@@ -1718,7 +1718,7 @@ async function doRegister(f){
   try{
    const {data,error}=await sb.auth.signUp({
      email:f.email.trim(), password:f.pass,
-     options:{data:{full_name:f.name.trim(), phone:f.phone.trim(), locale:lang},
+     options:{data:{full_name:f.name.trim(), phone:f.phone.trim(), locale:lang, marketing_optin:!!f.mk},
               emailRedirectTo:location.origin+location.pathname}
    });
    if(error) throw error;
@@ -1905,10 +1905,13 @@ function authBox(){
     ${F('r_pass',lang==='bg'?'Парола':'Password','password',lang==='bg'?'поне 8 знака':'at least 8 characters','required')}
     ${F('r_pass2',lang==='bg'?'Потвърдете паролата':'Confirm password','password','','required')}
    </div>
+   <label style="display:flex;gap:10px;align-items:flex-start;font-size:14.5px;line-height:1.45;margin-bottom:14px"><input type="checkbox" id="r_mk" style="width:20px;height:20px;flex:none;margin-top:1px"><span>${lang==='bg'
+     ?'По избор: съгласен съм да получавам по имейл новини и предложения от ScaleYourMark. Мога да се откажа по всяко време от профила си.'
+     :'Optional: I agree to receive news and offers from ScaleYourMark by email. I can opt out at any time from my account.'}</span></label>
    <button class="btn btn-primary" id="do_register" style="align-self:start">${lang==='bg'?'Създайте профил':'Create account'}</button>
    <p class="quiet" style="margin-top:10px">${lang==='bg'
-     ?'Всички полета са задължителни. Данните се обработват съгласно Политиката за поверителност и се използват само за водене на заявлението.'
-     :'All fields are required. The data is processed under the Privacy Policy and used only to process your application.'}</p>`;
+     ?'Полетата са задължителни, отметката не е. Данните се обработват съгласно Политиката за поверителност за водене на заявлението, а за новини и предложения само ако сте отметнали съгласие.'
+     :'The fields are required; the tick box is not. The data is processed under the Privacy Policy to handle your application, and for news and offers only if you have ticked the box.'}</p>`;
  } else if(authTab==='reset'){
   body=`${F('x_email',lang==='bg'?'Имейл на профила':'Account email','email','ivan@example.com','required')}
    <button class="btn btn-primary" id="do_reset" style="align-self:start">${lang==='bg'?'Изпратете код за нова парола':'Send a reset code'}</button>`;
@@ -3156,7 +3159,7 @@ function chrome(){
    <a href="${hrefFor('terms')}" data-p="terms">${lang==='bg'?'Общи условия':'Terms and Conditions'}</a><a href="${hrefFor('privacy')}" data-p="privacy">${lang==='bg'?'Поверителност':'Privacy Policy'}</a><a href="${hrefFor('cookies')}" data-p="cookies">${lang==='bg'?'Бисквитки':'Cookie Policy'}</a></div>`;
  document.getElementById('foot').querySelectorAll('a[data-p]').forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.p)});
 }
-function go(p){ if(p==='office') p='acct'; if(p==='acct') admAsked=false; closeNav(); pwNotice=null; newsId=null; if(p!=='guides') guideStep=0;page=p;closeDrawer();window.scrollTo({top:0,behavior:'instant'});render()}
+function go(p){ if(p==='office') p='acct'; if(p==='acct') admAsked=usrAsked=false; closeNav(); pwNotice=null; newsId=null; if(p!=='guides') guideStep=0;page=p;closeDrawer();window.scrollTo({top:0,behavior:'instant'});render()}
 /* При пре-рисуване на същата стъпка се пази докъде е превъртял човекът.
    Иначе всяко натискане на бутон го връща в началото на пълномощното. */
 let renderKey='';
@@ -3166,6 +3169,7 @@ function render(){if(page==='office'||(page==='dossier'&&!isAdmin()))page='acct'
  if(page==='acct'&&remote&&auth&&!mattersAsked){loadMatters()}
  if(page==='acct'&&remote&&auth&&isAdmin()&&!acqAsked){loadAcq()}
  if(page==='acct'&&remote&&auth&&isAdmin()&&!admAsked){loadAdm()}
+ if(page==='acct'&&remote&&auth&&isAdmin()&&!usrAsked){loadUsr()}
  if(page==='acct'&&remote&&auth&&isAdmin()&&!clientsAsked){loadClients()}
  const key=page+'|'+state.step+'|'+guideStep+'|'+newsId;
  const sb=app.querySelector('.stepbody'), sh=app.querySelector('#poasheet'), sg=app.querySelector('#sugg');
@@ -6611,6 +6615,79 @@ function admWire(){
  app.querySelector('#adm_csv').onclick=admExportList; app.querySelector('#adm_csv2').onclick=admExportStat;
  admWireRows();
 }
+/* ---------- панел: регистрирани потребители ----------------------------
+   Файлът за кампании съдържа само хора с дадено съгласие и потвърден имейл,
+   и само имейл: телефонът се събира за спешни въпроси по заявката.        */
+let usr=null, usrAsked=false, usrErr=null, usrF={q:'',c:''};
+async function loadUsr(){
+ if(!remote || !sb || !auth || !isAdmin()) return;
+ usrAsked=true;
+ const {data,error}=await sb.rpc('admin_users');
+ usrErr=error?(error.message||String(error)):null; usr=error?[]:(data||[]);
+ render();
+}
+const usrCan=u=>!!u.optin&&!!u.confirmed&&!u.admin;
+function usrRows(){
+ const w=usrF.q.toLocaleLowerCase('bg').split(/\s+/).filter(Boolean);
+ return (usr||[]).filter(u=>(!usrF.c||(usrF.c==='yes'?usrCan(u):!usrCan(u)))
+  && w.every(x=>[u.name,u.email,u.phone].filter(Boolean).join(' ').toLocaleLowerCase('bg').includes(x)));
+}
+function usrListHtml(){
+ if(usrErr) return `<div class="caution" style="margin:16px">${T2('Списъкът не можа да се зареди: ','The list could not be loaded: ')}${esc(usrErr)}</div>`;
+ if(usr===null) return `<p class="quiet pad" style="margin:0">${T2('Зареждаме…','Loading…')}</p>`;
+ const rows=usrRows(), D=v=>v?esc(admDay(v).split('-').reverse().join('.')):'—';
+ if(!rows.length) return `<p class="quiet pad" style="margin:0">${T2('Няма потребители по тези критерии.','No users match these filters.')}</p>`;
+ return `<div class="tblwrap"><table class="tbl admt"><thead><tr><th style="padding-left:22px">${T2('Потребител','User')}</th><th>${T2('Контакти','Contacts')}</th>
+  <th>${T2('Регистриран','Registered')}</th><th>${T2('Последен вход','Last sign-in')}</th><th>${T2('Заявки','Applications')}</th><th style="padding-right:22px">${T2('Маркетинг','Marketing')}</th></tr></thead><tbody>
+  ${rows.map(u=>`<tr><td style="padding-left:22px"><strong>${esc(u.name||'—')}</strong>${u.admin?` <span class="tag v">${T2('администратор','administrator')}</span>`:''}
+    ${u.confirmed?'':`<div style="margin-top:4px"><span class="tag a">${T2('имейлът не е потвърден','email not confirmed')}</span></div>`}</td>
+   <td><div style="word-break:break-all"><a href="mailto:${esc(u.email)}" style="color:var(--gold)">${esc(u.email)}</a></div><div class="quiet">${esc(u.phone||'—')} · ${u.locale==='en'?'EN':'БГ'}</div></td>
+   <td class="num" data-label="${T2('Регистриран','Registered')}">${D(u.created_at)}</td><td class="num" data-label="${T2('Последен вход','Last sign-in')}">${D(u.last_login)}</td>
+   <td class="num" data-label="${T2('Заявки','Applications')}"><span>${u.matters} <span class="quiet">(${T2('предадени','submitted')} ${u.submitted})</span></span></td>
+   <td style="padding-right:22px" data-label="${T2('Маркетинг','Marketing')}"><div>${u.optin?`<span class="tag t">${T2('съгласен','consented')}</span><div class="quiet" style="font-size:12.5px">${T2('от ','since ')}${D(u.optin_at)}</div>
+      <button class="btn btn-quiet" data-usrout="${esc(u.id)}" style="padding:4px 0;font-size:13px">${T2('Впишете отказ','Record opt-out')}</button>`
+     :u.optout_at?`<span class="tag a">${T2('отказал се','opted out')}</span><div class="quiet" style="font-size:12.5px">${D(u.optout_at)}</div>`
+     :`<span class="quiet">${T2('без съгласие','no consent')}</span>`}${u.newsletter?`<div class="quiet" style="font-size:12.5px">${T2('абонат на бюлетина','newsletter subscriber')}</div>`:''}</div></td></tr>`).join('')}</tbody></table></div>`;
+}
+function usrCard(){
+ const n=(usr||[]).filter(usrCan).length, o=(v,t)=>`<option value="${v}"${usrF.c===v?' selected':''}>${t}</option>`;
+ return `<div class="card" id="usrcard" style="overflow:hidden"><div class="pad stack" style="gap:14px">
+   <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><h3>${T2('Регистрирани потребители','Registered users')}${usr?` · ${usr.length}`:''}</h3>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-primary" id="usr_mk" style="padding:9px 14px;font-size:13.5px"${n?'':' disabled'}>${T2('За кампании (CSV)','For campaigns (CSV)')} · ${n}</button>
+     <button class="btn btn-ghost" id="usr_all" style="padding:9px 14px;font-size:13.5px">${T2('Целият списък (CSV)','Full list (CSV)')}</button></div></div>
+   <p class="quiet" style="margin:0;font-size:14px">${T2('Файлът за кампании съдържа само хората, дали съгласие за маркетинг и потвърдили имейла си. Целият списък е за справка и не е за рекламни писма.','The campaign file contains only people who consented to marketing and confirmed their email. The full list is for reference, not for promotional emails.')}</p>
+   <div class="admfilters"><div class="field" style="margin:0"><label for="usr_q">${T2('Търсене','Search')}</label><input type="text" id="usr_q" autocomplete="off" value="${esc(usrF.q)}" placeholder="${T2('Име, имейл или телефон','Name, email or phone')}"></div>
+    <div class="field" style="margin:0"><label for="usr_c">${T2('Маркетинг','Marketing')}</label><select id="usr_c">${o('',T2('Всички','All'))+o('yes',T2('Може да получава','Can receive'))+o('no',T2('Не може','Cannot'))}</select></div></div></div>
+  <div id="usr_list">${usrListHtml()}</div></div>`;
+}
+function usrWire(){
+ const c=app.querySelector('#usrcard'); if(!c) return;
+ const outs=()=>c.querySelectorAll('[data-usrout]').forEach(b=>b.onclick=async()=>{ b.disabled=true;
+  const {error}=await sb.from('profiles').update({marketing_optin:false}).eq('id',b.dataset.usrout); if(error) usrErr=error.message; await loadUsr(); });
+ const upd=()=>{c.querySelector('#usr_list').innerHTML=usrListHtml(); outs()};
+ c.querySelector('#usr_q').oninput=e=>{usrF.q=e.target.value;upd()}; c.querySelector('#usr_c').onchange=e=>{usrF.c=e.target.value;upd()};
+ const h=[T2('Име','Name'),T2('Имейл','Email'),T2('Език','Language')];
+ c.querySelector('#usr_mk').onclick=()=>admCsv('kampaniya',[[...h,T2('Съгласие от','Consent since')],...(usr||[]).filter(usrCan).map(u=>[u.name,u.email,u.locale,admDay(u.optin_at)])]);
+ c.querySelector('#usr_all').onclick=()=>admCsv('potrebiteli',[[...h,T2('Телефон','Phone'),T2('Регистриран','Registered'),T2('Потвърден имейл','Email confirmed'),T2('Последен вход','Last sign-in'),T2('Заявки','Applications'),T2('Предадени','Submitted'),T2('Съгласие за маркетинг','Marketing consent'),T2('Съгласие от','Consent since'),T2('Отказ на','Opt-out on')],
+  ...usrRows().map(u=>[u.name,u.email,u.locale,u.phone,admDay(u.created_at),u.confirmed?T2('да','yes'):T2('не','no'),u.last_login?admDay(u.last_login):'',u.matters,u.submitted,u.optin?T2('да','yes'):T2('не','no'),u.optin_at?admDay(u.optin_at):'',u.optout_at?admDay(u.optout_at):''])]);
+ outs();
+}
+/* Съгласието в профила на клиента: дава се и се оттегля с едно натискане. */
+let mkBusy=false;
+function mkCard(){
+ if(!remote||isAdmin()) return '';
+ return `<div class="card pad stack" id="mkcard" style="gap:11px"><div class="kicker">${T2('Новини и предложения','News and offers')}</div>
+  <p class="quiet" style="font-size:15px;margin:0">${auth.mk?T2('Получавате по имейл новини и предложения от ScaleYourMark. Можете да се откажете по всяко време.','You receive news and offers from ScaleYourMark by email. You can opt out at any time.')
+   :T2('Не получавате рекламни писма от нас. Писмата по Вашите заявки не зависят от този избор.','You do not receive marketing emails from us. Emails about your applications do not depend on this choice.')}</p>
+  <button class="btn btn-ghost" id="mk_btn" style="align-self:start"${mkBusy?' disabled':''}>${auth.mk?T2('Не желая повече','Opt out'):T2('Съгласен съм да получавам новини и предложения','I agree to receive news and offers')}</button></div>`;
+}
+async function mkToggle(){
+ if(mkBusy) return; mkBusy=true; render();
+ const v=!auth.mk, {data,error}=await sb.from('profiles').update({marketing_optin:v}).eq('id',auth.id).select('marketing_optin');
+ if(!error&&data&&data.length) auth.mk=v; else pwNotice={bg:'Изборът не беше записан. Опитайте отново.',en:'Your choice was not saved. Please try again.'};
+ mkBusy=false; render();
+}
+
 /* ——— редактиране и изтриване ——— */
 const ADM_ERR={conflict:{bg:'Заявката е променена междувременно, вероятно от клиента. Затворете и отворете редакцията отново, за да видите новите данни.',en:'The application has changed in the meantime, probably by the client. Close and reopen the editor to see the new data.'},
  mark_required:{bg:'Словната марка трябва да има изписване.',en:'A word mark needs its wording.'},applicant_name:{bg:'Попълнете името на заявителя.',en:'Enter the applicant name.'},
@@ -7202,8 +7279,9 @@ function Acct(){
     <div class="quiet">${esc(auth.email)}${auth.phone?' · '+esc(auth.phone):''}</div></div>
    <button class="btn btn-ghost" id="signout" style="padding:8px 15px;font-size:13.5px">${lang==='bg'?'Изход':'Sign out'}</button>
   </div>
-  ${isAdmin()?admCard()+officeMsgs()+acqCard():''}
+  ${isAdmin()?admCard()+officeMsgs()+usrCard()+acqCard():''}
   ${isAdmin()&&!msgMatters().length?'':acctOwn(rows)}
+  ${mkCard()}
 </div></section>`;
 }
 
@@ -7238,7 +7316,8 @@ function wire(){
  const dc=app.querySelector('#do_contact'); if(dc) dc.onclick=()=>doContact();
  const dn=app.querySelector('#do_nl'); if(dn) dn.onclick=()=>doNewsletter();
  const nli=app.querySelector('#nl'); if(nli) nli.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault(); doNewsletter()}};
- admWire();
+ admWire(); usrWire();
+ const mkb=app.querySelector('#mk_btn'); if(mkb) mkb.onclick=()=>mkToggle();
  app.querySelectorAll('[data-dossier]').forEach(b=>b.onclick=()=>openDossier(b.dataset.dossier));
  const dbk=app.querySelector('#doss_back'); if(dbk) dbk.onclick=()=>{dossier=null;go('acct')};
  const ddc=app.querySelector('#doss_doc');  if(ddc) ddc.onclick=()=>dossierDownloadDoc();
@@ -7246,7 +7325,7 @@ function wire(){
  const vl=id=>{const e=app.querySelector('#'+id); return e?e.value:''};
  const br=app.querySelector('#do_register');
  if(br) br.onclick=()=>doRegister({name:vl('r_name'),email:vl('r_email'),phone:vl('r_phone'),
-                                   pass:vl('r_pass'),pass2:vl('r_pass2')});
+                                   pass:vl('r_pass'),pass2:vl('r_pass2'),mk:!!(app.querySelector('#r_mk')||{}).checked});
  const bl=app.querySelector('#do_login');
  if(bl) bl.onclick=()=>doLogin({email:vl('l_email'),pass:vl('l_pass')});
  const bx=app.querySelector('#do_reset');
