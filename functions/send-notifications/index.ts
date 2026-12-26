@@ -175,11 +175,11 @@ function bodyMatterDraft(p: any) {
    <p style="margin:18px 0 0"><a href="https://scaleyourmark.com/profil/" style="color:#16294D;font:600 14px system-ui">Отворете панела</a></p>`);
 }
 
-/* 2026-12-30T10:00:00Z → 30.12.2026 г. (българско време) */
+/* 2026-12-30T10:00:00Z → 30.12.2026 (българско време) */
 function day(v: any): string {
   const d = new Date(v ?? NaN);
   return isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('bg-BG',
-    { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Sofia' }).format(d);
+    { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Sofia' }).format(d).replace(/\s*г\.$/, '');
 }
 
 function bodyForClient(p: any) {
