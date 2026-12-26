@@ -63,6 +63,11 @@
   # /index.html и /раздел/index.html → /, /раздел/
   RewriteCond %{THE_REQUEST} \s/+(.*/)?index\.html[\s?]
   RewriteRule ^(.*/)?index\.html$ /$1 [L,R=301]
+
+  # Страниците на админ панела живеят в страницата „Профил“ — без това
+  # презареждане на /profil/statistika/ би връщало 404.
+  RewriteRule ^profil/(statistika|potrebiteli|saobshteniya)/?$ /profil/index.html [L]
+  RewriteRule ^en/account/(statistics|users|messages)/?$ /en/account/index.html [L]
 </IfModule>
 
 # Несъществуващ адрес: страница с 404 и навигация към сайта.
