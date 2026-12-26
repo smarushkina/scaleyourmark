@@ -142,7 +142,7 @@ function bodyMatterSubmitted(p: any, docs: Array<Record<string, any>>) {
       ? `${esc(poa.signatory)} · ${esc(poa.capacity)} · ${poa.method === 'qes' ? 'квалифициран подпис' : 'подписан скан'}`
       : '<span style="color:#9B2C1E">липсва</span>')}
     ${row('Плащане', fees)}
-    ${row('Срок за преглед', esc(p.sla_due_at))}
+    ${row('Срок за преглед', esc(day(p.sla_due_at)))}
    </table>
 
    <div style="font:600 12px system-ui;letter-spacing:.12em;text-transform:uppercase;color:#6A6155;margin:0 0 6px">Стоки и услуги</div>
@@ -175,13 +175,20 @@ function bodyMatterDraft(p: any) {
    <p style="margin:18px 0 0"><a href="https://scaleyourmark.com/profil/" style="color:#16294D;font:600 14px system-ui">Отворете панела</a></p>`);
 }
 
+/* 2026-12-30T10:00:00Z → 30.12.2026 г. (българско време) */
+function day(v: any): string {
+  const d = new Date(v ?? NaN);
+  return isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('bg-BG',
+    { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Sofia' }).format(d);
+}
+
 function bodyForClient(p: any) {
   return shell(`Получихме заявката ви ${p.ref}`, `
    <p style="font:15px/1.6 system-ui;color:#2C3C59;margin:0 0 12px">
     Здравейте${p.client?.name ? ', ' + esc(p.client.name) : ''},</p>
    <p style="font:15px/1.6 system-ui;color:#2C3C59;margin:0 0 12px">
     Заявката ви е получена и е заключена под номер <strong>${esc(p.ref)}</strong>.
-    Адвокат ще я прегледа лично до ${esc(p.sla_due_at ?? 'два работни дни')}.</p>
+    Адвокат ще я прегледа лично до ${esc(day(p.sla_due_at) || '3 работни дни')}.</p>
    <p style="font:15px/1.6 system-ui;color:#2C3C59;margin:0">
     Ако нещо трябва да се поправи, ще получите писмо с точно посочените полета
     и заявката ще се отвори само за тях. Държавната такса се плаща при подаването.</p>`);

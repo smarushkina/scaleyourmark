@@ -1176,11 +1176,11 @@ const STEPS=[
      en:'Once paid, the matter locks and comes to me. I review it personally, file it with the office, and from that point I watch every deadline for you.'},
   need:{bg:['Нищо повече от ваша страна, освен ако не поискам корекция','Достъп до посочения имейл','Решение дали включвате мониторинг'],
         en:['Nothing further from you unless I request a correction','Access to the email address you gave','A decision on monitoring']},
-  man:{bg:['Преглеждам в срок до 2 работни дни: отличителност, класове, заявител срещу търговския регистър, пълномощно и приоритет.',
+  man:{bg:['Преглеждам в срок до 3 работни дни: отличителност, класове, заявител срещу търговския регистър, пълномощно и приоритет.',
            'Ако намеря проблем, връщам преписката с маркирани полета и кратко обяснение. Поправяте само маркираното.',
            'След подаването получавате входящ номер и дата на заявката. Оттам започва официалният срок.',
            'България: формална експертиза ~1 месец, по същество ~2 месеца, публикация, 3 месеца опозиционен срок. СЕСИС (EUIPO) Fast Track публикува средно за около седмица.'],
-       en:['I review within two working days: distinctiveness, classes, applicant against the commercial register, power of attorney and priority.',
+       en:['I review within three working days: distinctiveness, classes, applicant against the commercial register, power of attorney and priority.',
            'If I find a problem I return the matter with the fields flagged and a short explanation. You fix only what is flagged.',
            'After filing you receive a file number and the filing date. The official clock starts there.',
            'Bulgaria: formalities ~1 month, substantive ~2 months, publication, 3 months for opposition. EUIPO Fast Track publishes in about a week on average.']},
@@ -2615,6 +2615,26 @@ function handoverBlockers(skipPaid){
  return m;
 }
 
+/* Срок за преглед по т. 3.3 от Общите условия: работни дни по т. 2.12 — без събота,
+   неделя и официални празници. Празник в събота или неделя мести почивката на
+   следващия работен ден; Великден (петък–понеделник) не се мести. */
+const REVIEW_DAYS=3;
+function bgHolidays(y){
+ const k=d=>d.getMonth()*100+d.getDate(), off=new Set(), add=(d,n)=>{const x=new Date(d); x.setDate(x.getDate()+n); return x};
+ const a=y%4,b=y%7,c=y%19,d=(19*c+15)%30,e=(2*a+4*b-d+34)%7,q=d+e+114;
+ const easter=add(new Date(y,Math.floor(q/31)-1,q%31+1),13);
+ [-2,-1,0,1].forEach(n=>off.add(k(add(easter,n))));
+ const fixed=[[0,1],[2,3],[4,1],[4,6],[4,24],[8,6],[8,22],[11,24],[11,25],[11,26]].map(([m,n])=>new Date(y,m,n));
+ fixed.forEach(x=>off.add(k(x)));
+ fixed.forEach(x=>{ if(x.getDay()%6) return; let z=add(x,1); while(z.getDay()%6===0||off.has(k(z))) z=add(z,1); off.add(k(z)) });
+ return off;
+}
+function addWorkDays(from,n){
+ const d=new Date(from);
+ while(n>0){ d.setDate(d.getDate()+1); if(d.getDay()%6 && !bgHolidays(d.getFullYear()).has(d.getMonth()*100+d.getDate())) n--; }
+ return d;
+}
+
 async function handover(){
  const miss = handoverBlockers();
  if(miss.length){
@@ -2680,7 +2700,7 @@ async function handover(){
   const done = await sb.from('matters').update({
     status:'received',
     locked_at:new Date().toISOString(),
-    sla_due_at:new Date(Date.now()+2*24*3600*1000).toISOString()
+    sla_due_at:addWorkDays(new Date(),REVIEW_DAYS).toISOString()
   }).eq('id', id);
   if(done.error) throw done.error;
 
@@ -3478,7 +3498,7 @@ function rolesSection(){
   <div class="kicker" style="margin-bottom:18px">${lang==='bg'?'Кой какво прави':'Who does what'}</div>
   <div class="grid3" style="gap:18px;margin-bottom:34px">
    ${[[{bg:'Вие',en:'You'},{bg:'Попълвате деветте стъпки',en:'Fill in the nine steps'},{bg:'Всяка стъпка идва с ръководство. Спирате и продължавате когато поискате.',en:'Every step comes with Guidelines. Stop and resume whenever you like.'}],
-      [{bg:'Адвокатът',en:'The lawyer'},{bg:'Преглежда лично в 2 работни дни',en:'Reviews personally within 2 working days'},{bg:'При проблем преписката се връща с маркирани полета и кратко обяснение.',en:'On a problem the matter returns with the fields flagged and a short note.'}],
+      [{bg:'Адвокатът',en:'The lawyer'},{bg:'Преглежда лично до 3 работни дни',en:'Reviews personally within 3 working days'},{bg:'При проблем преписката се връща с маркирани полета и кратко обяснение.',en:'On a problem the matter returns with the fields flagged and a short note.'}],
       [{bg:'Ведомството',en:'The office'},{bg:'Разглежда подадената заявка',en:'Examines the filed application'},{bg:'Адвокатът подава, плаща таксата и следи всеки срок до регистрацията.',en:'The lawyer files, pays the fee and dockets every deadline to registration.'}]]
      .map(([who,what,d],i)=>`<div class="card pad stack" style="gap:8px">
        <span class="kicker" style="color:var(--gold-bright)">${String(i+1).padStart(2,'0')} · ${esc(L(who))}</span>
@@ -4087,8 +4107,8 @@ function body(k){
 
  if(k==='handover')return `<div class="rows">
   ${[[{bg:'Преглед',en:'Review'},
-      {bg:'Заявката се разглежда от адвокат. Ако са нужни корекции, получавате имейл с това, което трябва да се допълни, и/или адвокатът се свързва с вас до 2 работни дни от изпращането ѝ.',
-       en:'The application is reviewed by a lawyer. If corrections are needed you receive an email setting out what to complete, and/or the lawyer contacts you within 2 working days of your submission.'}],
+      {bg:'Заявката се разглежда от адвокат. Ако са нужни корекции, получавате имейл с това, което трябва да се допълни, и/или адвокатът се свързва с вас до 3 работни дни от изпращането ѝ.',
+       en:'The application is reviewed by a lawyer. If corrections are needed you receive an email setting out what to complete, and/or the lawyer contacts you within 3 working days of your submission.'}],
      [{bg:'При пълно съответствие',en:'If everything is in order'},
       {bg:'Получавате имейл, с който се удостоверява, че заявката е обработена и предстои да бъде подадена.',
        en:'You receive an email confirming that the application has been processed and is about to be filed.'}],
