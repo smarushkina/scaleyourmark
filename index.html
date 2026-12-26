@@ -611,11 +611,14 @@ input.needfix, textarea.needfix{border-color:var(--gold-bright)}
 @media (max-width:980px){ .ggrid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:640px){ .ggrid{grid-template-columns:1fr} }
 .ggrid .gcard{padding:14px 16px 13px; gap:6px}
-.ggrid .gtitle{font-size:16px}
+.ggrid .gtitle{font-size:16px; line-height:21px}
 #app .ggrid .gcard :is(p,li){font-size:13.5px!important; line-height:1.5!important}
 .ggrid .gintro{text-align:left!important}
 .ggrid .glist{margin-top:4px}
 .gtitle{font-size:17px; font-weight:400; line-height:1.3; margin:0}
+/* Иконката върви след последната дума на заглавието и не остава сама на нов ред. */
+.gtitle .gkeep{white-space:nowrap}
+.gtitle .gico{width:19px; height:19px; margin-left:6px; vertical-align:-4px; color:var(--gold)}
 .gintro{font-size:14.5px; line-height:1.6; color:var(--ink-3); margin:0}
 .gneed{font-size:11.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink-3); font-weight:600; margin:3px 0 0}
 .glist{margin:7px 0 0; padding-left:17px; font-size:13.5px; color:var(--ink-2); line-height:1.5;
@@ -4149,6 +4152,24 @@ function body(k){
  return '';
 }
 
+/* Малка иконка според целта на всяка стъпка — само украса, затова е скрита за екранни четци. */
+const STEP_ICO={
+ 1:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.9 5.5 3.9 9s-1.3 6.5-3.9 9c-2.6-2.5-3.9-5.5-3.9-9S9.4 5.5 12 3z"/>',
+ 2:'<path d="M12 3l7.5 2.8v5.4c0 4.6-3 8.1-7.5 9.8-4.5-1.7-7.5-5.2-7.5-9.8V5.8z"/><path d="M8.6 12l2.4 2.4 4.5-4.7"/>',
+ 3:'<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M3.5 18l5.5-5 3.5 3 3.5-3.5 4.5 4.5"/>',
+ 4:'<path d="M5.5 8h13l1 12.5h-15z"/><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/>',
+ 5:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
+ 6:'<rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M12 12.5V15.5l2.2 1.5"/>',
+ 7:'<path d="M4 16.5L15.5 5a2.1 2.1 0 0 1 3 3L7 19.5l-4 1z"/><path d="M13.5 7l3 3M12.5 20.5H21"/>',
+ 8:'<rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6.5 15h4"/>',
+ 9:'<path d="M21 3L10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5z"/>'
+};
+function stepTitle(s){
+ const t=L(s.t).trim(), i=t.lastIndexOf(' ')+1;
+ const ico=STEP_ICO[s.n]?`<svg class="gico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${STEP_ICO[s.n]}</svg>`:'';
+ return `${esc(t.slice(0,i))}<span class="gkeep">${esc(t.slice(i))}${ico}</span>`;
+}
+
 function Guides(){
  const g = GUIDE[guideStep];
  if(g){
@@ -4175,7 +4196,7 @@ function Guides(){
  <section class="sec"><div class="wrap ggrid">
    ${STEPS.map(s=>`<div class="card gcard stack">
      <div class="kicker">${lang==='bg'?'Стъпка':'Step'} ${String(s.n).padStart(2,'0')}</div>
-     <h3 class="gtitle">${esc(L(s.t))}</h3>
+     <h3 class="gtitle">${stepTitle(s)}</h3>
      <p class="gintro">${esc(L(s.i)).replace(/\n/g,"<br>")}</p>
      <div><h4 class="gneed">${lang==='bg'?'Какво ви трябва':'What you need'}</h4>
       <ul class="glist">${L(s.need).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
