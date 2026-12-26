@@ -1689,8 +1689,8 @@ function authErr(e){
    return lang==='bg'?'Вече има профил с този имейл. Влезте или заявете нова парола.'
                      :'An account with this email already exists. Sign in or reset the password.';
  if(/Email not confirmed/i.test(m))
-   return lang==='bg'?'Профилът не е потвърден. Отворете връзката в имейла, който ви изпратихме.'
-                     :'The account is not confirmed. Open the link in the email we sent you.';
+   return lang==='bg'?'Имейлът още не е потвърден. Въведете кода от писмото или поискайте нов.'
+                     :'The email is not confirmed yet. Enter the code from the email or request a new one.';
  if(/Token has expired|invalid.*(token|otp)|otp_expired/i.test(m))
    return lang==='bg'?'Кодът е грешен или е изтекъл. Поискайте нов.'
                      :'The code is wrong or has expired. Request a new one.';
@@ -1726,11 +1726,11 @@ async function doRegister(f){
     await adoptSession(data.session);
     authMsg={type:'ok',text:lang==='bg'?'Профилът е създаден. Можете да започнете заявка.'
                                        :'Your account is created. You can start an application.'};
+   } else if(data.user && Array.isArray(data.user.identities) && !data.user.identities.length){
+    /* Имейлът вече е зает: сървърът не дава грешка, но и писмо не тръгва. */
+    throw new Error('already registered');
    } else {
-    authMsg={type:'ok',text:lang==='bg'
-      ?'Профилът е създаден. Изпратихме имейл за потвърждение — отворете връзката в него и влезте.'
-      :'Your account is created. We sent a confirmation email — open the link in it and sign in.'};
-    authTab='login';
+    confirmEmail=f.email.trim(); authTab='confirm'; authMsg=null;
    }
   }catch(e){ authMsg={type:'err',text:authErr(e)} }
   busy=false; render(); return;
@@ -1762,7 +1762,10 @@ async function doLogin(f){
    await adoptSession(data.session);
    await restoreDraft();
    authMsg=null;
-  }catch(e){ authMsg={type:'err',text:authErr(e)} }
+  }catch(e){
+   authMsg={type:'err',text:authErr(e)};
+   if(/Email not confirmed/i.test(String((e&&e.message)||''))){ confirmEmail=f.email.trim(); authTab='confirm' }
+  }
   busy=false; render(); return;
  }
  /* Без връзка със сървъра няма и администратор — резервният режим служи само
@@ -1770,6 +1773,36 @@ async function doLogin(f){
  const u=loadUsers().find(x=>x.email.toLowerCase()===(f.email||'').trim().toLowerCase() && x.pass===f.pass);
  if(!u){authMsg={type:'err',text:lang==='bg'?'Грешен имейл или парола.':'Wrong email or password.'}; render(); return}
  auth={name:u.name, email:u.email, phone:u.phone, admin:false}; saveAuth(auth); authMsg=null; render();
+}
+
+/* Потвърждаване на имейла при регистрация: с код, по същата причина като при
+   забравената парола (вж. doOtp). Адресът се помни само докато страницата е
+   отворена; след презареждане входът с парола връща тук. */
+let confirmEmail='';
+async function doConfirm(f){
+ if(busy||!remote) return;
+ const code=String(f.code||'').replace(/\D+/g,'');
+ if(code.length<4){ authMsg={type:'err',text:lang==='bg'?'Въведете кода от имейла — само цифрите.':'Enter the code from the email — digits only.'}; render(); return }
+ busy=true; render();
+ try{
+  const {data,error}=await sb.auth.verifyOtp({email:confirmEmail, token:code, type:'signup'});
+  if(error) throw error;
+  await adoptSession(data.session); await restoreDraft();
+  authTab='login'; authMsg=null;
+  pwNotice={bg:'Имейлът е потвърден. Можете да започнете заявка.',en:'Your email is confirmed. You can start an application.'};
+ }catch(e){ authMsg={type:'err',text:authErr(e)} }
+ busy=false; render();
+}
+async function doConfirmResend(){
+ if(busy||!remote) return;
+ busy=true; authMsg=null; render();
+ try{
+  const {error}=await sb.auth.resend({type:'signup', email:confirmEmail});
+  if(error) throw error;
+  authMsg={type:'ok',text:lang==='bg'?'Изпратихме нов код. Предишният вече не важи.':'We have sent a new code. The previous one no longer works.'};
+ }catch(e){ authMsg={type:'err',text:/security purposes/i.test(String((e&&e.message)||''))
+   ?(lang==='bg'?'Изчакайте една минута, преди да поискате нов код.':'Please wait a minute before requesting a new code.'):authErr(e)} }
+ busy=false; render();
 }
 
 async function doReset(f){
@@ -1887,6 +1920,18 @@ function authBox(){
    <p class="quiet" style="margin-top:10px">${lang==='bg'
      ?('Изпратихме кода на '+(resetEmail||'вашия имейл')+'. Въведете всички цифри от писмото. Валиден е 60 минути; всяка нова заявка обезсилва предишния код. Ако го няма, проверете папката за нежелана поща.')
      :('We sent the code to '+(resetEmail||'your email')+'. Enter every digit from the email. It is valid for 60 minutes; each new request voids the previous code. If it has not arrived, check the spam folder.')}</p>`;
+ } else if(authTab==='confirm'){
+  body=`<p style="margin:0">${lang==='bg'
+     ?`Изпратихме код на <strong>${esc(confirmEmail)}</strong>. Въведете го, за да потвърдите имейла си.`
+     :`We sent a code to <strong>${esc(confirmEmail)}</strong>. Enter it to confirm your email.`}</p>
+   ${F('c_code',lang==='bg'?'Код от имейла':'Code from the email','text','12345678',
+        'required inputmode="numeric" autocomplete="one-time-code" maxlength="10"')}
+   <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+    <button class="btn btn-primary" id="do_confirm">${lang==='bg'?'Потвърдете':'Confirm'}</button>
+    <button class="btn btn-quiet" id="do_resend">${lang==='bg'?'Изпратете нов код':'Send a new code'}</button></div>
+   <p class="quiet" style="margin-top:10px">${lang==='bg'
+     ?'Кодът е валиден 60 минути. Ако писмото го няма, проверете папката за нежелана поща. Ако вече имате профил с този имейл, влезте от „Вход“.'
+     :'The code is valid for 60 minutes. If the email is missing, check the spam folder. If you already have an account with this email, use “Sign in”.'}</p>`;
  } else if(authTab==='newpass'){
   body=`${F('n_pass',lang==='bg'?'Нова парола':'New password','password',lang==='bg'?'поне 8 знака':'at least 8 characters','required autocomplete="new-password"')}
    <button class="btn btn-primary" id="do_newpass" style="align-self:start">${lang==='bg'?'Запазете новата парола':'Save the new password'}</button>
@@ -7206,13 +7251,15 @@ function wire(){
  if(bl) bl.onclick=()=>doLogin({email:vl('l_email'),pass:vl('l_pass')});
  const bx=app.querySelector('#do_reset');
  if(bx) bx.onclick=()=>doReset({email:vl('x_email')});
+ const bc=app.querySelector('#do_confirm'); if(bc) bc.onclick=()=>doConfirm({code:(app.querySelector('#c_code')||{}).value});
+ const brs=app.querySelector('#do_resend'); if(brs) brs.onclick=()=>doConfirmResend();
  const bo=app.querySelector('#do_otp');
  if(bo) bo.onclick=()=>doOtp({code:vl('o_code'),pass:vl('o_pass')});
  const bn=app.querySelector('#do_newpass');
  if(bn) bn.onclick=()=>doNewPass({pass:vl('n_pass')});
  app.querySelectorAll('.card input').forEach(i=>i.onkeydown=e=>{
    if(e.key!=='Enter')return; e.preventDefault();
-   const t=app.querySelector('#do_login')||app.querySelector('#do_register')||app.querySelector('#do_reset')||app.querySelector('#do_otp')||app.querySelector('#do_newpass');
+   const t=app.querySelector('#do_login')||app.querySelector('#do_register')||app.querySelector('#do_reset')||app.querySelector('#do_confirm')||app.querySelector('#do_otp')||app.querySelector('#do_newpass');
    if(t)t.click();});
  app.querySelectorAll('[data-open]').forEach(b=>b.onclick=e=>{e.stopPropagation();openDrawer(+b.dataset.open)});
  app.querySelectorAll('[data-peek]').forEach(b=>b.onclick=e=>{e.stopPropagation();openPeek(b.dataset.peek)});
