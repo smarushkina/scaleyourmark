@@ -768,10 +768,15 @@ header.top.navtight .navacct span{position:absolute; width:1px; height:1px; over
 /* Досие по преписка */
 .dossbtn{padding:7px 13px;font-size:13px;white-space:nowrap}
 /* Панел на телефон: всеки ред става карта, етикетът идва от data-label. */
+.admtabs{display:flex; flex-wrap:wrap; gap:10px}
+.admtabs .btn{padding:11px 20px; font-size:15px}
+.admtabs .num{opacity:.75; margin-left:4px}
 .admfilters{display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px}
 .admacts{display:flex; flex-wrap:wrap; gap:6px; min-width:170px}
 .admacts .btn{padding:5px 12px; font-size:13px}
 @media (max-width:760px){
+ .admtabs{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .admtabs .btn{min-height:48px; justify-content:center; padding:10px 8px}
  .admt, .admt tbody, .admt tr{display:block; width:100%}
  .admt thead{display:none}
  .admt tr{padding:14px 16px; border-bottom:1px solid var(--line)}
@@ -790,7 +795,7 @@ header.top.navtight .navacct span{position:absolute; width:1px; height:1px; over
  #adm_tl{display:grid !important; grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
  #adm_tl .btn{min-height:44px; padding:8px 10px !important; font-size:13.5px !important; gap:7px; text-align:left}
  #adm_tl .btn .num{margin-left:auto}
- #usrcard input, #usrcard select, #admcard input, #admcard select, #admstat select, #drawer input, #drawer select, #drawer textarea{font-size:16px; min-width:0}
+ #usrcard input, #usrcard select, #officemsgs input, #admstat input, #admcard input, #admcard select, #admstat select, #drawer input, #drawer select, #drawer textarea{font-size:16px; min-width:0}
  #admcard input[type=checkbox], #drawer input[type=checkbox]{width:20px; height:20px; flex:none}
  #adm_csv, #adm_csv2{min-height:44px}
 }
@@ -3185,12 +3190,13 @@ function chrome(){
    <a href="${hrefFor('terms')}" data-p="terms">${lang==='bg'?'Общи условия':'Terms and Conditions'}</a><a href="${hrefFor('privacy')}" data-p="privacy">${lang==='bg'?'Поверителност':'Privacy Policy'}</a><a href="${hrefFor('cookies')}" data-p="cookies">${lang==='bg'?'Бисквитки':'Cookie Policy'}</a></div>`;
  document.getElementById('foot').querySelectorAll('a[data-p]').forEach(a=>a.onclick=e=>{e.preventDefault();go(a.dataset.p)});
 }
-function go(p){ if(p==='office') p='acct'; if(p==='acct') admAsked=usrAsked=false; closeNav(); pwNotice=null; newsId=null; if(p!=='guides') guideStep=0;page=p;closeDrawer();window.scrollTo({top:0,behavior:'instant'});render()}
+let admTab='';               // отворената страница на администратора: '' = Заявки
+function go(p,tab){ if(p==='office') p='acct'; admTab=(p==='acct'&&tab)||''; if(p==='acct') admAsked=usrAsked=false; closeNav(); pwNotice=null; newsId=null; if(p!=='guides') guideStep=0;page=p;closeDrawer();window.scrollTo({top:0,behavior:'instant'});render()}
 /* При пре-рисуване на същата стъпка се пази докъде е превъртял човекът.
    Иначе всяко натискане на бутон го връща в началото на пълномощното. */
 let renderKey='';
 /* Панелът е част от „Профил“ на администратора; старият адрес /panel/ води там. */
-function render(){if(page==='office'||(page==='dossier'&&!isAdmin()))page='acct';
+function render(){if(page==='office'||(page==='dossier'&&!isAdmin()))page='acct'; if(admTab&&auth&&!isAdmin()) admTab='';
  if(page==='file') poaCheckFresh();
  if(page==='acct'&&remote&&auth&&!mattersAsked){loadMatters()}
  if(page==='acct'&&remote&&auth&&isAdmin()&&!acqAsked){loadAcq()}
@@ -6436,7 +6442,8 @@ function openPeek(id){
    и филтрите работят в браузъра и сменят само списъка и статистиката, без
    render() — иначе полето за търсене губи фокуса при всяка буква.          */
 let adm=null, admAsked=false, admErr=null;
-let admF={q:'',tl:'',route:'',status:'',kind:'',from:'',to:'',del:false,sort:'new',group:'route'};
+let admF={q:'',tl:'',route:'',status:'',kind:'',from:'',to:'',del:false,sort:'new'};
+let admS={tl:'',route:'',status:'',kind:'',from:'',to:'',group:'route'};   // статистиката има свои филтри
 const T2=(bg,en)=>lang==='bg'?bg:en;
 const TL={red:{c:'#B3261E',bg:'Непълна',en:'Incomplete'},
           yellow:{c:'#E0A100',bg:'Пълна, неплатена',en:'Complete, unpaid'},
@@ -6556,14 +6563,19 @@ const ADM_GROUP={
  extra:{bg:'Допълнителни услуги',en:'Extra services',f:m=>[MONITOR[(m.step_state||{}).monitor]?T2('Мониторинг','Monitoring'):T2('Без допълнителни','None')]},
  source:{bg:'Източник',en:'Source',f:m=>[m.source||T2('неизвестен','unknown')]}};
 const admNet=m=>m.paid?Number(m.paid.amount)-Number(m.paid.refunded||0):0;
+/* Изтритите заявки не влизат в статистиката. */
+function admSRows(){ const f=admS;
+ return (adm||[]).filter(m=>!m.deleted_at && (!f.tl||m.tl===f.tl) && (!f.route||m.route===f.route) && (!f.status||m.status===f.status)
+  && (!f.kind||m.kind===f.kind) && (!f.from||admDay(m.created_at)>=f.from) && (!f.to||admDay(m.created_at)<=f.to)) }
 function admStat(){
- const g=ADM_GROUP[admF.group], by={};
- admRows().forEach(m=>g.f(m).forEach(k=>{const r=by[k]=by[k]||{k,n:0,red:0,yellow:0,green:0,sum:0}; r.n++; r[m.tl]++; r.sum+=admNet(m)}));
+ const g=ADM_GROUP[admS.group], by={};
+ admSRows().forEach(m=>g.f(m).forEach(k=>{const r=by[k]=by[k]||{k,n:0,red:0,yellow:0,green:0,sum:0}; r.n++; r[m.tl]++; r.sum+=admNet(m)}));
  return Object.values(by).sort((a,b)=>g.key?String(b.k).localeCompare(a.k):b.n-a.n||String(a.k).localeCompare(b.k,'bg'));
 }
 function admStatHtml(){
- if(!adm) return '';
- const rows=admRows(), n=rows.length, sub=rows.filter(m=>m.status!=='draft');
+ if(admErr) return `<div class="caution">${T2('Данните не можаха да се заредят: ','The data could not be loaded: ')}${esc(admErr)}</div>`;
+ if(!adm) return `<p class="quiet" style="margin:0">${T2('Зареждаме…','Loading…')}</p>`;
+ const rows=admSRows(), n=rows.length, sub=rows.filter(m=>m.status!=='draft');
  const days=sub.filter(m=>m.locked_at).map(m=>(Date.parse(m.locked_at)-Date.parse(m.created_at))/864e5).sort((a,b)=>a-b);
  const med=days.length?(days[(days.length-1)>>1]+days[days.length>>1])/2:null;
  const tile=(t,v)=>`<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px"><div class="quiet" style="font-size:13px">${t}</div><div class="num" style="font-size:22px;margin-top:2px">${v}</div></div>`;
@@ -6572,10 +6584,10 @@ function admStatHtml(){
    ${tile(T2('Заявки','Applications'),n)}${tile(T2('Предадени','Submitted'),sub.length+' · '+pc(sub.length))}
    ${tile(T2('Платени','Paid'),rows.filter(m=>m.paid).length)}${tile(T2('Получени суми, с такси и ДДС','Received, incl. fees and VAT'),money(rows.reduce((s,m)=>s+admNet(m),0),'EUR'))}
    ${tile(T2('Дни до предаване (медиана)','Days to submission (median)'),med===null?'—':med.toLocaleString(lang==='bg'?'bg-BG':'en-GB',{maximumFractionDigits:1}))}</div>
-  <div class="tblwrap"><table class="tbl admt"><thead><tr><th>${esc(L(ADM_GROUP[admF.group]))}</th><th class="r">${T2('Общо','Total')}</th><th class="r">${T2('Дял','Share')}</th>
+  <div class="tblwrap"><table class="tbl admt"><thead><tr><th>${esc(L(ADM_GROUP[admS.group]))}</th><th class="r">${T2('Общо','Total')}</th><th class="r">${T2('Дял','Share')}</th>
    ${['red','yellow','green'].map(k=>`<th class="r">${esc(L(TL[k]))}</th>`).join('')}<th class="r">${T2('Получени суми','Received')}</th></tr></thead><tbody>
    ${st.map(r=>`<tr><td style="font-weight:600">${esc(r.k)}</td>${[[T2('Общо','Total'),r.n],[T2('Дял','Share'),pc(r.n)],[L(TL.red),r.red],[L(TL.yellow),r.yellow],[L(TL.green),r.green],[T2('Получени суми','Received'),money(r.sum,'EUR')]].map(([l,v])=>`<td class="r" data-label="${esc(l)}">${v}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="7" class="quiet">${T2('Няма данни.','No data.')}</td></tr>`}</tbody></table></div>
-  <p class="quiet" style="margin:0;font-size:13px">${T2('Статистиката следва търсенето и филтрите горе. Тестовите плащания не се броят.','The statistics follow the search and filters above. Test payments are not counted.')}${admF.group==='cls'?' '+T2('Заявка с няколко класа се брои във всеки от тях.','An application with several classes is counted in each.'):''}</p>`;
+  <p class="quiet" style="margin:0;font-size:13px">${T2('Статистиката следва филтрите горе. Изтритите заявки и тестовите плащания не се броят.','The statistics follow the filters above. Deleted applications and test payments are not counted.')}${admS.group==='cls'?' '+T2('Заявка с няколко класа се брои във всеки от тях.','An application with several classes is counted in each.'):''}</p>`;
 }
 function admCsv(name,rows){
  const cell=v=>{let s=v===null||v===undefined?'':String(v); if(/^[=+\-@\t\r]/.test(s)) s="'"+s; return '"'+s.replace(/"/g,'""')+'"'};
@@ -6587,7 +6599,7 @@ function admExportList(){
   ...admRows().map(m=>[m.ref,m.mark_text,(ROUTES[m.route]||{}).code||m.route,m.cls.join(', '),L(TL[m.tl]),DBSTATUS[m.status]?L(DBSTATUS[m.status]):m.status,m.missing.join('; '),(m.client||{}).name,(m.client||{}).email,m.ap.name,admDay(m.created_at),m.locked_at?admDay(m.locked_at):'',m.paid?admNum(admNet(m)):''])]);
 }
 function admExportStat(){
- admCsv('statistika',[[L(ADM_GROUP[admF.group]),T2('Общо','Total'),L(TL.red),L(TL.yellow),L(TL.green),T2('Получени суми, EUR','Received, EUR')],
+ admCsv('statistika',[[L(ADM_GROUP[admS.group]),T2('Общо','Total'),L(TL.red),L(TL.yellow),L(TL.green),T2('Получени суми, EUR','Received, EUR')],
   ...admStat().map(r=>[r.k,r.n,r.red,r.yellow,r.green,admNum(r.sum)])]);
 }
 function admCard(){
@@ -6608,15 +6620,26 @@ function admCard(){
     ${sel('sort',T2('Подреждане','Sort'),o('new',T2('Най-нови','Newest'),f.sort)+o('old',T2('Най-стари','Oldest'),f.sort)+o('upd',T2('Последно променени','Recently changed'),f.sort)+o('mark',T2('Марка А–Я','Mark A–Z'),f.sort))}</div>
    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center"><label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="adm_del"${f.del?' checked':''}> ${T2('Покажете изтритите','Show deleted')}</label>
     <button class="btn btn-quiet" id="adm_clear" style="padding:4px 0;font-size:14px">${T2('Изчистете филтрите','Clear filters')}</button></div></div>
-   <div id="adm_list">${admListHtml()}</div></div>
-  <div class="card pad stack" id="admstat" style="gap:14px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:end"><h3>${T2('Статистика','Statistics')}</h3>
-    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end">${sel('group',T2('Групиране по','Group by'),Object.keys(ADM_GROUP).map(k=>o(k,L(ADM_GROUP[k]),f.group)).join(''))}
-     <button class="btn btn-ghost" id="adm_csv2" style="padding:9px 14px;font-size:13.5px">CSV</button></div></div>
+   <div id="adm_list">${admListHtml()}</div></div>`;
+}
+/* ——— страница „Статистика“ ——— */
+function statCard(){
+ const f=admS, o=(v,t,cur)=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(t)}</option>`, all=T2('Всички','All');
+ const sel=(k,label,opts)=>`<div class="field" style="margin:0"><label for="st_${k}">${label}</label><select id="st_${k}" data-stf="${k}">${opts}</select></div>`;
+ const obj=(k,O)=>o('',all,f[k])+Object.keys(O).map(x=>o(x,L(O[x]),f[k])).join('');
+ return `<div class="card pad stack" id="admstat" style="gap:14px"><div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:end"><h3>${T2('Статистика','Statistics')}</h3>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end"><button class="btn btn-ghost" id="adm_csv2" style="padding:9px 14px;font-size:13.5px">${T2('Изтеглете (CSV)','Download (CSV)')}</button></div></div>
+   <div class="admfilters">
+    ${sel('group',T2('Групиране по','Group by'),Object.keys(ADM_GROUP).map(k=>o(k,L(ADM_GROUP[k]),f.group)).join(''))}
+    ${sel('route',T2('Процедура','Procedure'),obj('route',ROUTES))}${sel('tl',T2('Състояние','State'),obj('tl',TL))}
+    ${sel('status',T2('Етап','Stage'),obj('status',DBSTATUS))}${sel('kind',T2('Вид на знака','Kind of sign'),obj('kind',MKIND))}
+    <div class="field" style="margin:0"><label for="st_from">${T2('Създадена от','Created from')}</label><input type="date" id="st_from" data-stf="from" value="${f.from}"></div>
+    <div class="field" style="margin:0"><label for="st_to">${T2('Създадена до','Created to')}</label><input type="date" id="st_to" data-stf="to" value="${f.to}"></div></div>
    <div id="adm_stat" class="stack" style="gap:14px">${admStatHtml()}</div></div>`;
 }
 function admRefresh(){
- const q=id=>app.querySelector('#'+id), a=q('adm_list'), b=q('adm_stat'), c=q('adm_tl');
- if(a) a.innerHTML=admListHtml(); if(b) b.innerHTML=admStatHtml(); if(c) c.innerHTML=admTlHtml();
+ const q=id=>app.querySelector('#'+id), a=q('adm_list'), c=q('adm_tl');
+ if(a) a.innerHTML=admListHtml(); if(c) c.innerHTML=admTlHtml();
  admWireRows();
 }
 function admWireRows(){
@@ -6626,11 +6649,15 @@ function admWireRows(){
  on('data-admdl',openAdmDownload); on('data-admedit',openAdmEdit); on('data-admdel',id=>openAdmDelete(id)); on('data-admrestore',id=>admSetDeleted(id,false,''));
 }
 function admWire(){
+ app.querySelectorAll('[data-admtab]').forEach(a=>a.onclick=e=>{ if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey) return; e.preventDefault(); go('acct',a.dataset.admtab) });
+ app.querySelectorAll('[data-stf]').forEach(e=>{ e[e.tagName==='SELECT'?'onchange':'oninput']=()=>{ admS[e.dataset.stf]=e.value; app.querySelector('#adm_stat').innerHTML=admStatHtml() } });
+ const c2=app.querySelector('#adm_csv2'); if(c2) c2.onclick=admExportStat;
+ msgsWire();
  if(!app.querySelector('#admcard')) return;
  app.querySelectorAll('[data-admf]').forEach(e=>{const f=()=>{admF[e.dataset.admf]=e.value;admRefresh()}; if(e.tagName==='SELECT') e.onchange=f; else e.oninput=f; /* без onchange: той идва при напускане на полето, подменя списъка и първото натискане на бутон се губи */});
  app.querySelector('#adm_del').onchange=e=>{admF.del=e.target.checked;admRefresh()};
- app.querySelector('#adm_clear').onclick=()=>{admF={q:'',tl:'',route:'',status:'',kind:'',from:'',to:'',del:false,sort:'new',group:admF.group};render()};
- app.querySelector('#adm_csv').onclick=admExportList; app.querySelector('#adm_csv2').onclick=admExportStat;
+ app.querySelector('#adm_clear').onclick=()=>{admF={q:'',tl:'',route:'',status:'',kind:'',from:'',to:'',del:false,sort:'new'};render()};
+ app.querySelector('#adm_csv').onclick=admExportList;
  admWireRows();
 }
 /* ---------- панел: регистрирани потребители ----------------------------
@@ -7043,7 +7070,7 @@ function dossierRows(d){
 }
 
 function Dossier(){
- const back=`<button class="btn btn-ghost" id="doss_back">${lang==='bg'?'← Към заявките':'← Back to applications'}</button>`;
+ const back=`<button class="btn btn-ghost" id="doss_back">${lang==='bg'?(admTab==='msgs'?'← Към съобщенията':'← Към заявките'):(admTab==='msgs'?'← Back to messages':'← Back to applications')}</button>`;
  if(!dossier) return `${pageHead({bg:'Досие',en:'File'},{bg:'Няма избрана преписка',en:'No matter selected'},null)}
   <section class="sec"><div class="wrap">${back}</div></section>`;
  if(dossier.loading) return `${pageHead({bg:'Досие',en:'File'},{bg:'Зареждаме преписката',en:'Loading the matter'},null)}
@@ -7179,15 +7206,40 @@ function msgCard(){
    ${past.map(x=>msgItem(x)).join('')}</div>`:''}
  </div>`;
 }
-/* Панел: последните съобщения от всички клиенти. */
+/* Страница „Съобщения“: какво са писали клиентите по заявките си. */
+let msgQ='';
+function msgsHtml(){
+ if(matters===null) return `<p class="quiet" style="margin:0">${T2('Зареждаме…','Loading…')}</p>`;
+ const byId={}; matters.forEach(m=>byId[m.id]=m);
+ const w=msgQ.toLocaleLowerCase('bg').split(/\s+/).filter(Boolean);
+ const list=matterMsgs.filter(x=>byId[x.matter_id]).map(x=>({x,m:byId[x.matter_id],c:(clients&&clients[x.matter_id])||{}}))
+  .filter(r=>w.every(k=>[r.x.body,r.m.ref,r.m.mark_text,r.c.name,r.c.email].filter(Boolean).join(' ').toLocaleLowerCase('bg').includes(k)));
+ if(!list.length) return `<p class="quiet" style="margin:0">${w.length?T2('Няма съобщения по това търсене.','No messages match this search.'):T2('Още няма съобщения.','No messages yet.')}</p>`;
+ return list.map(({x,m,c})=>`<div class="stack" style="gap:8px;border-bottom:1px solid var(--line-2);padding-bottom:16px">
+   ${msgItem(x, `<strong>${esc(m.ref)}</strong>${m.mark_text?' — '+esc(m.mark_text):''}${c.name||c.email?' · '+esc(c.name||c.email):''}`)}
+   <div style="display:flex;gap:8px;flex-wrap:wrap">${c.email?`<a class="btn btn-ghost" href="mailto:${encodeURIComponent(c.email).replace('%40','@')}?subject=${encodeURIComponent(T2('Преписка ','Matter ')+m.ref)}" style="padding:7px 14px;font-size:13.5px">${T2('Отговорете по имейл','Reply by email')}</a>`:''}
+    ${m.status!=='draft'?`<button class="btn btn-ghost" data-dossier="${esc(m.id)}" style="padding:7px 14px;font-size:13.5px">${T2('Досие','File')}</button>`:''}</div></div>`).join('')
+  +(matterMsgs.length>=200?`<p class="quiet" style="margin:0">${T2('Показани са последните 200 съобщения.','The latest 200 messages are shown.')}</p>`:'');
+}
 function officeMsgs(){
- const byId={}; (matters||[]).forEach(m=>byId[m.id]=m);
- const list=matterMsgs.filter(x=>byId[x.matter_id]).slice(0,10);
- return `<div class="card pad stack" id="officemsgs" style="gap:14px">
-  <h3>${lang==='bg'?'Последни съобщения от клиенти':'Latest client messages'}</h3>
-  ${list.length?list.map(x=>{const m=byId[x.matter_id], c=clients&&clients[m.id];
-    return msgItem(x, `<strong>${esc(m.ref)}</strong>${m.mark_text?' — '+esc(m.mark_text):''}${c?' · '+esc(c.name||c.email):''}`)}).join('')
-   :`<p class="quiet" style="margin:0">${lang==='bg'?'Още няма съобщения.':'No messages yet.'}</p>`}</div>`;
+ return `<div class="card pad stack" id="officemsgs" style="gap:16px">
+  <h3>${T2('Съобщения от клиенти','Client messages')}</h3>
+  <div class="field" style="margin:0"><label for="ms_q">${T2('Търсене','Search')}</label><input type="text" id="ms_q" autocomplete="off" value="${esc(msgQ)}" placeholder="${T2('Текст, номер, марка или клиент','Text, reference, mark or client')}"></div>
+  <div id="ms_list" class="stack" style="gap:16px">${msgsHtml()}</div></div>`;
+}
+function msgsWire(){
+ const q=app.querySelector('#ms_q'); if(!q) return;
+ q.oninput=()=>{ msgQ=q.value; const l=app.querySelector('#ms_list'); l.innerHTML=msgsHtml(); l.querySelectorAll('[data-dossier]').forEach(b=>b.onclick=()=>openDossier(b.dataset.dossier)) };
+}
+/* Бутоните на администратора. */
+const ADM_TABS=[['',{bg:'Заявки',en:'Applications'}],['stats',{bg:'Статистика',en:'Statistics'}],['users',{bg:'Потребители',en:'Users'}],['msgs',{bg:'Съобщения',en:'Messages'}]];
+const ADM_HEAD={'':{bg:'Заявки на клиентите',en:'Client applications'},stats:{bg:'Статистика',en:'Statistics'},users:{bg:'Регистрирани потребители',en:'Registered users'},msgs:{bg:'Съобщения от клиенти',en:'Client messages'}};
+function admTabs(){
+ const n={'':adm&&adm.filter(m=>!m.deleted_at).length, users:usr&&usr.length, msgs:matters&&matterMsgs.length};
+ return `<nav class="admtabs" aria-label="${T2('Админ панел','Admin panel')}">${ADM_TABS.map(([k,t])=>`<a class="btn ${admTab===k?'btn-primary':'btn-ghost'}" href="${pathFor('acct',lang,{tab:k})}" data-admtab="${k}"${admTab===k?' aria-current="page"':''}>${esc(L(t))}${typeof n[k]==='number'?` <span class="num">${n[k]}</span>`:''}</a>`).join('')}</nav>`;
+}
+function admPage(){
+ return admTabs()+(admTab==='stats'?statCard()+acqCard():admTab==='users'?usrCard():admTab==='msgs'?officeMsgs():admCard());
 }
 async function sendMatterMsg(){
  if(msgBusy) return;
@@ -7287,7 +7339,7 @@ function Acct(){
   }).join('');
  }
 
- return `${pageHead({bg:'Профил',en:'Account'},isAdmin()?{bg:'Заявки на клиентите',en:'Client applications'}:{bg:'Моите заявки',en:'My applications'},
+ return `${pageHead({bg:'Профил',en:'Account'},isAdmin()?ADM_HEAD[admTab]||ADM_HEAD['']:{bg:'Моите заявки',en:'My applications'},
   {bg:'Всяка преписка с текущото си състояние, следващия срок и документите по нея.',
    en:'Every matter with its current status, the next deadline and its documents.'})}
  <section class="sec"><div class="wrap stack" style="gap:22px">
@@ -7297,8 +7349,8 @@ function Acct(){
     <div class="quiet">${esc(auth.email)}${auth.phone?' · '+esc(auth.phone):''}</div></div>
    <button class="btn btn-ghost" id="signout" style="padding:8px 15px;font-size:13.5px">${lang==='bg'?'Изход':'Sign out'}</button>
   </div>
-  ${isAdmin()?admCard()+officeMsgs()+usrCard()+acqCard():''}
-  ${isAdmin()&&!msgMatters().length?'':acctOwn(rows)}
+  ${isAdmin()?admPage():''}
+  ${isAdmin()&&(admTab||!msgMatters().length)?'':acctOwn(rows)}
   ${mkCard()}
 </div></section>`;
 }
@@ -7337,7 +7389,7 @@ function wire(){
  admWire(); usrWire();
  const mkb=app.querySelector('#mk_btn'); if(mkb) mkb.onclick=()=>mkToggle();
  app.querySelectorAll('[data-dossier]').forEach(b=>b.onclick=()=>openDossier(b.dataset.dossier));
- const dbk=app.querySelector('#doss_back'); if(dbk) dbk.onclick=()=>{dossier=null;go('acct')};
+ const dbk=app.querySelector('#doss_back'); if(dbk) dbk.onclick=()=>{dossier=null;go('acct',admTab)};
  const ddc=app.querySelector('#doss_doc');  if(ddc) ddc.onclick=()=>dossierDownloadDoc();
  const dim=app.querySelector('#doss_img');  if(dim) dim.onclick=()=>dossierDownloadImage();
  const vl=id=>{const e=app.querySelector('#'+id); return e?e.value:''};
@@ -7938,6 +7990,8 @@ const SLUG={
  acct:{bg:'profil',en:'account'},
  office:{bg:'panel',en:'dashboard'}
 };
+/* Страниците на администратора в „Профил“. Първата е без допълнителен адрес. */
+const ASLUG={stats:{bg:'statistika',en:'statistics'},users:{bg:'potrebiteli',en:'users'},msgs:{bg:'saobshteniya',en:'messages'}};
 const GSLUG={
  1:{bg:'teritoriya',en:'territory'},
  2:{bg:'prouchvane',en:'clearance-search'},
@@ -8046,16 +8100,18 @@ function pathFor(p,lg,extra){
  const gs =('guide' in extra)?extra.guide:(p===page?guideStep:0);
  if(p==='news' && nid) out+=encodeURIComponent(nid)+'/';
  if(p==='guides' && gs && GSLUG[gs]) out+=GSLUG[gs][lg]+'/';
+ const at=('tab' in extra)?extra.tab:admTab;
+ if(p==='acct' && at && ASLUG[at]) out+=ASLUG[at][lg]+'/';
  return out;
 }
 /* Адрес на раздел без отворена статия или ръководство — за менюто. */
-function hrefFor(p){ return pathFor(p,lang,{news:null,guide:0}) }
+function hrefFor(p){ return pathFor(p,lang,{news:null,guide:0,tab:''}) }
 
 function parsePath(pathname){
  let parts=String(pathname||'/').split('/').filter(Boolean);
  try{ parts=parts.map(decodeURIComponent) }catch(e){}
  if(parts.length && /^index\.html?$/i.test(parts[parts.length-1])) parts.pop();
- const r={lang:'bg',page:'why',news:null,guide:0,known:true};
+ const r={lang:'bg',page:'why',news:null,guide:0,tab:'',known:true};
  if(parts[0]==='en'){ r.lang='en'; parts.shift() }
  if(!parts.length) return r;
  const p=Object.keys(SLUG).find(k=>SLUG[k].bg===parts[0]||SLUG[k].en===parts[0]);
@@ -8066,13 +8122,16 @@ function parsePath(pathname){
   else if(p==='guides'){
    const n=Object.keys(GSLUG).find(k=>GSLUG[k].bg===parts[1]||GSLUG[k].en===parts[1]);
    if(n && GUIDE[n]) r.guide=+n; else r.known=false;
+  } else if(p==='acct'){
+   const t=Object.keys(ASLUG).find(k=>ASLUG[k].bg===parts[1]||ASLUG[k].en===parts[1]);
+   if(t) r.tab=t; else r.known=false;
   } else r.known=false;
  }
  return r;
 }
 function applyPath(pathname){
  const r=parsePath(pathname);
- lang=r.lang; page=r.page; newsId=r.news; guideStep=r.guide; routeKnown=r.known;
+ lang=r.lang; page=r.page; newsId=r.news; guideStep=r.guide; admTab=r.tab; routeKnown=r.known;
  document.documentElement.lang=lang;
  document.querySelectorAll('#lang button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.l===lang));
  return r;
@@ -8168,7 +8227,7 @@ function syncRoute(){
    Ctrl/⌘/среден бутон отварят адреса в нов раздел. */
 document.addEventListener('click',e=>{
  const a=e.target.closest&&e.target.closest('a[href^="/"]');
- if(!a || !a.matches('[data-p],[data-gstep],[data-gback],[data-newsback],[data-news],.newslink')) return;
+ if(!a || !a.matches('[data-p],[data-admtab],[data-gstep],[data-gback],[data-newsback],[data-news],.newslink')) return;
  if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0){ e.stopPropagation(); return }
  e.preventDefault();
 },true);
@@ -8182,7 +8241,7 @@ function seoRoutes(){
  const out=[];
  for(const lg of ['bg','en']){
   for(const p of Object.keys(SLUG)){ if(p==='office') continue;
-   out.push({path:pathFor(p,lg,{news:null,guide:0}),index:!NOINDEX.includes(p),page:p,lang:lg});
+   out.push({path:pathFor(p,lg,{news:null,guide:0,tab:''}),index:!NOINDEX.includes(p),page:p,lang:lg});
    if(p==='news') POSTS.forEach(x=>out.push({path:pathFor('news',lg,{news:x.id}),index:true,page:p,lang:lg,lastmod:seoDate(x.d)}));
    if(p==='guides') Object.keys(GUIDE).forEach(n=>GSLUG[n]&&out.push({path:pathFor('guides',lg,{guide:+n}),index:true,page:p,lang:lg}));
   }
