@@ -61,16 +61,15 @@ const RESEND_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const EUR = "978";                // ISO 4217, цифров код
 const MAX_EUR = 4000;             // т. 8.5.5 от Общите условия
 
-/* ——— Цени: огледало на index.html (ROUTES, SERVICE, SEARCH_FEE, MONITOR).
+/* ——— Цени: огледало на index.html (ROUTES, SERVICE, MONITOR).
    При промяна на цените се сменят и на двете места.                     */
 const ROUTES = {
   bg_nat: { base: 265.87, extra: 15.34, cert: 25.56 },
   eutm:   { base: 850, second: 50, third: 150 },
   madrid: { base: 653, colour: 903, party: 100, overclass: 100 },
 } as const;
-const SERVICE: Record<string, number> = { bg_nat: 295, eutm: 395, madrid: 395 };
-const SEARCH_FEE = 120;
-const MONITOR: Record<string, number> = { m6: 600, y1: 1000 };
+const SERVICE: Record<string, number> = { bg_nat: 365, eutm: 465, madrid: 465 };  // с включено проучване (от 26.12.2026)
+const MONITOR: Record<string, number> = { m6: 350, y1: 650 };
 
 /* ——— ДДС според клиента (огледало на vatInfo() в index.html) ————————
    Клиентът е заявителят от стъпка 5. Мястото на изпълнение на правните
@@ -209,7 +208,7 @@ function price(st: Record<string, any>, tax: Vat): Breakdown | null {
   else if (route === "eutm") official = r.base + (n >= 2 ? r.second : 0) + Math.max(0, n - 2) * r.third;
   else { official = (st.colour ? r.colour : r.base) + r.party + Math.max(0, n - 3) * r.overclass; cur = "CHF"; }
   const service = SERVICE[route];
-  const search  = st.search === "full" ? SEARCH_FEE : 0;
+  const search  = 0;   // включено във възнаграждението; полето остава заради старите поръчки
   const monitor = st.monitor && MONITOR[st.monitor] ? MONITOR[st.monitor] : 0;
   const net = service + search + monitor;
   const vat = net * tax.rate / 100;
@@ -375,10 +374,12 @@ function napdeskLines(o: any) {
   const add = (name: string, net: number, vat_rate: number) => {
     if (net > 0) lines.push({ name, quantity: 1, unit_price: r2(vat_rate ? net * (1 + vat_rate / 100) : net), vat_rate });
   };
-  add(`Заявяване на марка — ${ROUTE_NAME[br.route] ?? br.route}: адвокатско възнаграждение`, br.service, rate);
+  add(`Заявяване на марка — ${ROUTE_NAME[br.route] ?? br.route}: адвокатско възнаграждение${br.service === SERVICE[br.route] ? " с включено проучване" : ""}`, br.service, rate);
   add("Проучване за сходни по-ранни марки", br.search, rate);
   if (br.monitor) {
-    const per = Object.entries(MONITOR).find(([, v]) => v === br.monitor)?.[0] ?? "";
+    /* 600 и 1000 са цените до 26.12.2026 — за поръчки, започнати тогава. */
+    const per = Object.entries(MONITOR).find(([, v]) => v === br.monitor)?.[0]
+      ?? ({ 600: "m6", 1000: "y1" } as Record<number, string>)[br.monitor] ?? "";
     add(`Наблюдение на марката${MONITOR_NAME[per] ? " — " + MONITOR_NAME[per] : ""}`, br.monitor, rate);
   }
   if (br.route !== "madrid") add(`Държавна такса — ${OFFICE_NAME[br.route] ?? ""} (от името на клиента)`, br.official, 0);
