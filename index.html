@@ -212,6 +212,7 @@ nav.main{flex:1 1 auto; min-width:0; display:flex; justify-content:center}
 .btn:hover{transform:translateY(-1px)}
 .btn-primary{background:var(--violet); color:#fff; box-shadow:var(--lift)}
 .btn-ghost{background:var(--surface); border-color:var(--line); color:var(--ink)}
+.btn-line{border-color:var(--gold)}
 .btn-quiet{background:none; color:var(--ink-2); padding:12px 8px}
 .btn:disabled{opacity:.35; cursor:not-allowed; transform:none}
 .card{background:var(--surface); border:1px solid var(--line); border-radius:18px; box-shadow:var(--lift)}
@@ -7444,12 +7445,12 @@ function Acct(){
    const open=m.status==='draft' && state.matter_id===m.id;
    const sub=m.status==='draft'
      ? (lang==='bg'?'чернова, стъпка ':'draft, step ')+(m.current_step||1)+'/9 · '+esc(m.ref)
-       +`<div style="margin-top:7px"><button class="btn btn-quiet" data-resume="${esc(m.id)}" style="padding:5px 12px;font-size:12.5px">${
+       +`<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px"><button class="btn btn-ghost btn-line" data-resume="${esc(m.id)}" style="padding:5px 12px;font-size:12.5px">${
           open?(lang==='bg'?'Продължете (текуща) →':'Continue (current) →'):(lang==='bg'?'Продължете →':'Continue →')}</button>
-          ${canMsg(m)?`<button class="btn btn-quiet" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button>`:''}</div>`
-     : esc(m.ref)+`<div style="margin-top:7px"><button class="btn btn-gold" data-monafter="1" data-ref="${esc(m.ref)}" data-mark="${esc(m.mark_text||'')}" style="padding:5px 12px;font-size:12.5px">${
+          ${canMsg(m)?`<button class="btn btn-ghost btn-line" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button>`:''}</div>`
+     : esc(m.ref)+`<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px"><button class="btn btn-gold" data-monafter="1" data-ref="${esc(m.ref)}" data-mark="${esc(m.mark_text||'')}" style="padding:5px 12px;font-size:12.5px">${
           lang==='bg'?'+ Заявете мониторинг':'+ Order trademark monitoring'}</button>
-          ${canMsg(m)?`<button class="btn btn-quiet" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button>`:''}</div>`;
+          ${canMsg(m)?`<button class="btn btn-ghost btn-line" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button>`:''}</div>`;
    return `<tr>${cell(esc(m.mark_text||(lang==='bg'?'(без словен елемент)':'(no word element)')), sub)}
     <td class="num">${ROUTES[m.route]?ROUTES[m.route].code:esc(m.route)}</td>
     <td class="num">${m.class_count||'—'}</td>
