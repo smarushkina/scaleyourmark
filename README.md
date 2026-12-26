@@ -12,6 +12,7 @@
 |---|---|
 | `index.html` | Целият сайт в един файл — двуезичен (BG/EN), без външни зависимости освен Google Fonts |
 | `functions/hdb-suggest/index.ts` | Edge Function (Deno) — предложения за стоки и услуги от Хармонизираната база данни на EUIPO |
+| `functions/matter-message/index.ts` | Edge Function — съобщение от клиент по преписка: проверява собственика, записва в `app.matter_messages`, праща писмо и копие |
 | `.nojekyll` | Изключва Jekyll обработката в GitHub Pages |
 
 ## Публикуване с GitHub Pages

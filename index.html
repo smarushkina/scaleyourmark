@@ -1652,7 +1652,8 @@ async function signOut(){
     Тя остава на сървъра и се връща при следващ вход. */
  if(saved && remote){ state=JSON.parse(JSON.stringify(BLANK)); matterOk=false; saveLocal(); }
  if(remote && sb){ sb.auth.signOut().catch(()=>{}) }
- auth=null; saveAuth(null); authTab='login'; authMsg=null; go('acct');
+ auth=null; matterMsgs=[]; ownIds=null; msgRef=null; msgText=''; msgNote=null; matters=null; mattersAsked=false;
+ saveAuth(null); authTab='login'; authMsg=null; go('acct');
 }
 
 function validEmail(v){return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)}
@@ -2118,6 +2119,8 @@ let matters = null;          // преписките на потребителя
    за ведомството носи текста, а знакът пътува като самостоятелен образец. */
 let dossier = null;          // {loading, data, imageUrl, imageName, error}
 let mattersAsked = false;
+let matterMsgs = [];         // съобщенията по преписките; RLS дава на клиента само неговите
+let ownIds = null;           // само за адвоката: кои преписки са негови собствени
 let acq = null;              // редове за справката за източниците (само за адвокат)
 let acqAsked = false;
 let clients = null;          // {matter_id: {name,email,phone}} — само за адвокат
@@ -2616,6 +2619,14 @@ async function loadMatters(){
  if(!remote || !sb || !auth) return;
  mattersAsked = true;
  const {data, error} = await sb.from('my_matters').select('*').order('updated_at',{ascending:false});
+ matterMsgs = []; ownIds = null;
+ try{
+  const [q,own] = await Promise.all([
+   sb.from('matter_messages').select('id,matter_id,body,created_at,mail_status').order('created_at',{ascending:false}).limit(200),
+   isAdmin() ? sb.from('matters').select('id').eq('user_id',auth.id) : null ]);
+  if(q && !q.error) matterMsgs = q.data||[];
+  if(own) ownIds = new Set((own.data||[]).map(x=>x.id));
+ }catch(e){}
  matters = error ? [] : (data||[]);
  if(error) syncErr(error);
  render();
@@ -2793,7 +2804,13 @@ function openMonitorDrawer(opt){
 }
 /* След предаването преписката е заключена — поръчката отива към кантората
    като запитване по конкретната преписка; фактурата се издава отделно. */
+let monitorBusy=false;        // двоен клик не бива да праща две поръчки
 async function orderMonitorAfter(k, opt){
+ if(monitorBusy) return;
+ monitorBusy=true;
+ try{ await orderMonitorSend(k, opt) } finally { monitorBusy=false }
+}
+async function orderMonitorSend(k, opt){
  const B=lang==='bg', p=MONITOR[k];
  if(!(remote && sb && auth)){
    monitorMsg={type:'err',text:B?'Влезте в профила си, за да заявите мониторинг, или ни пишете на office@scaleyourmark.com.'
@@ -6384,6 +6401,7 @@ function Office(){
    <th>${lang==='bg'?'Състояние':'Status'}</th><th>${lang==='bg'?'Предадена':'Handed over'}</th>
    <th style="text-align:right;padding-right:22px"></th></tr></thead>
    <tbody>${officeRows()}</tbody></table></div></div>
+  ${officeMsgs()}
   ${acqCard()}
   <div class="grid2">
    <div class="card pad stack" style="gap:12px">
@@ -6447,7 +6465,7 @@ async function openDossier(id){
   const {data,error}=await sb.rpc('matter_summary',{p_matter:id});
   if(error) throw error;
   if(!data) throw new Error(lang==='bg'?'Преписката не е намерена.':'Matter not found.');
-  const d={loading:false, data:data};
+  const d={loading:false, data:data, id:id};
   /* Обобщението не носи полетата, които живеят само в черновата — държавите
      по Мадрид и държавата на приоритета. Те се четат от step_state.      */
   try{
@@ -6554,6 +6572,10 @@ function Dossier(){
  const tsec=terms.length?`<div class="dosssec">
    <div class="kicker" style="margin-bottom:10px">${lang==='bg'?'Стоки и услуги':'Goods and services'}</div>
    <ol class="dossterms">${terms.map(t=>`<li>${lang==='bg'?'Клас':'Class'} ${esc(t.class)} — ${esc(t.term)}</li>`).join('')}</ol></div>`:'';
+ const dm=matterMsgs.filter(x=>x.matter_id===dossier.id);
+ const msec=dm.length?`<div class="dosssec">
+   <div class="kicker" style="margin-bottom:10px">${lang==='bg'?'Съобщения от клиента':'Messages from the client'}</div>
+   <div class="stack" style="gap:12px">${dm.map(x=>msgItem(x)).join('')}</div></div>`:'';
  const imgblock=dossier.imageUrl
   ? `<div class="dosssec"><div class="kicker" style="margin-bottom:10px">${lang==='bg'?'Изображение на марката':'Mark image'}</div>
      <img src="${esc(dossier.imageUrl)}" alt="" style="max-width:260px;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;background:#fff">
@@ -6575,7 +6597,7 @@ function Dossier(){
    <button class="btn btn-primary" id="doss_doc">${lang==='bg'?'Изтеглете за Word':'Download for Word'}</button>
    ${dossier.imageUrl?`<button class="btn btn-ghost" id="doss_img">${lang==='bg'?'Изтеглете изображението':'Download the image'}</button>`:''}
   </div>
-  <div class="card pad stack" style="gap:18px">${secs}${tsec}${imgblock}</div>
+  <div class="card pad stack" style="gap:18px">${secs}${tsec}${imgblock}${msec}</div>
  </div></section>`;
 }
 
@@ -6637,25 +6659,49 @@ async function dossierDownloadImage(){
  }catch(e){ window.open(dossier.imageUrl,'_blank','noopener') }
 }
 
-/* Съобщение до адвоката по конкретна преписка. Минава през същата функция
-   `contact`, като темата носи номера на преписката и марката — така писмото
-   в пощата на кантората е свързано със заявката без допълнителни уточнения. */
+/* Съобщение до адвоката по конкретна преписка. Функцията `matter-message`
+   проверява, че преписката е на влезлия клиент, записва съобщението към нея,
+   праща го на кантората и връща копие на клиента. Адвокатът вижда чуждите
+   преписки в профила си, но пише само по своите собствени.               */
 let msgRef=null, msgText='', msgBusy=false, msgNote=null;
+const canMsg=m=>!isAdmin() || !!(ownIds&&ownIds.has(m.id));
+const msgMatters=()=>(matters||[]).filter(canMsg);
+function msgItem(x, head){
+ return `<div style="border-left:3px solid var(--line);padding:2px 0 2px 14px">
+   <div class="quiet" style="font-size:13px">${head?head+' · ':''}${esc(dts(x.created_at))}</div>
+   <div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;margin-top:3px">${esc(x.body)}</div>
+   ${isAdmin()&&x.mail_status==='failed'?`<div class="caution" style="margin-top:6px">${lang==='bg'?'Писмото до кантората не е изпратено. Съобщението е само тук.':'The email to the practice was not sent. The message is only here.'}</div>`:''}</div>`;
+}
 function msgCard(){
- if(!msgRef || !matters.some(m=>m.ref===msgRef)) msgRef=matters[0].ref;
+ const ms=msgMatters(); if(!ms.length) return '';
+ if(!msgRef || !ms.some(m=>m.ref===msgRef)) msgRef=ms[0].ref;
+ const cur=ms.find(m=>m.ref===msgRef), past=matterMsgs.filter(x=>x.matter_id===cur.id);
  return `<div class="card pad stack" id="msgcard" style="gap:12px">
   <div class="kicker">${lang==='bg'?'Изпрати съобщение':'Send a message'}</div>
   <p class="quiet" style="margin:0">${lang==='bg'
-    ?'Изберете заявката, за която се отнася съобщението. То ще бъде автоматично свързано със съответната преписка. Отговаряме в рамките на един работен ден.'
-    :'Select the application your message concerns. It will be linked automatically to the relevant matter. We respond within one working day.'}</p>
+    ?'Изберете заявката, за която се отнася съобщението. То ще бъде автоматично свързано със съответната преписка. Отговаряме по имейл в рамките на един работен ден.'
+    :'Select the application your message concerns. It will be linked automatically to the relevant matter. We respond by email within one working day.'}</p>
   <div class="field"><label for="msg_ref">${lang==='bg'?'Заявка':'Application'}</label>
-   <select id="msg_ref">${matters.map(m=>`<option value="${esc(m.ref)}"${m.ref===msgRef?' selected':''}>${esc(m.ref)} — ${esc(m.mark_text||(lang==='bg'?'(без словен елемент)':'(no word element)'))}</option>`).join('')}</select></div>
+   <select id="msg_ref"${msgBusy?' disabled':''}>${ms.map(m=>`<option value="${esc(m.ref)}"${m.ref===msgRef?' selected':''}>${esc(m.ref)} — ${esc(m.mark_text||(lang==='bg'?'(без словен елемент)':'(no word element)'))}</option>`).join('')}</select></div>
   <div class="field"><label for="msg_text">${lang==='bg'?'Съобщение':'Message'}</label>
-   <textarea id="msg_text" rows="5" maxlength="5000">${esc(msgText)}</textarea></div>
-  ${msgNote?`<div class="helpbar"><span class="ht">${esc(msgNote)}</span></div>`:''}
+   <textarea id="msg_text" rows="5" maxlength="5000"${msgBusy?' readonly':''}>${esc(msgText)}</textarea></div>
+  ${msgNote?`<div class="helpbar" role="status"><span class="ht">${esc(msgNote)}</span></div>`:''}
   <button class="btn btn-primary" id="msg_send" style="align-self:start"${msgBusy?' disabled':''}>${msgBusy
     ?(lang==='bg'?'Изпращаме…':'Sending…'):(lang==='bg'?'Изпратете съобщението':'Send message')}</button>
+  ${past.length?`<div class="stack" id="msg_past" style="gap:12px;border-top:1px solid var(--line-2);padding-top:14px">
+   <div class="kicker">${lang==='bg'?'Изпратени съобщения по тази заявка':'Messages sent on this application'}</div>
+   ${past.map(x=>msgItem(x)).join('')}</div>`:''}
  </div>`;
+}
+/* Панел: последните съобщения от всички клиенти. */
+function officeMsgs(){
+ const byId={}; (matters||[]).forEach(m=>byId[m.id]=m);
+ const list=matterMsgs.filter(x=>byId[x.matter_id]).slice(0,10);
+ return `<div class="card pad stack" id="officemsgs" style="gap:14px">
+  <h3>${lang==='bg'?'Последни съобщения от клиенти':'Latest client messages'}</h3>
+  ${list.length?list.map(x=>{const m=byId[x.matter_id], c=clients&&clients[m.id];
+    return msgItem(x, `<strong>${esc(m.ref)}</strong>${m.mark_text?' — '+esc(m.mark_text):''}${c?' · '+esc(c.name||c.email):''}`)}).join('')
+   :`<p class="quiet" style="margin:0">${lang==='bg'?'Още няма съобщения.':'No messages yet.'}</p>`}</div>`;
 }
 async function sendMatterMsg(){
  if(msgBusy) return;
@@ -6663,21 +6709,23 @@ async function sendMatterMsg(){
  msgRef=sel?sel.value:msgRef; msgText=ta?ta.value:msgText;
  const text=msgText.trim();
  if(text.length<5){ msgNote=lang==='bg'?'Напишете съобщението си.':'Please enter your message.'; render(); return; }
- const m=matters.find(x=>x.ref===msgRef)||{};
- const name=(auth.name||'').trim().length>=2?auth.name.trim():auth.email;
+ const m=msgMatters().find(x=>x.ref===msgRef); if(!m) return;
  msgBusy=true; msgNote=null; render();
  try{
-  const {data,error}=await sb.functions.invoke('contact',{body:{
-    name:name, email:auth.email,
-    topic:`Преписка ${msgRef}${m.mark_text?' — '+m.mark_text:''}`.slice(0,120),
-    message:`Съобщение от профила по преписка ${msgRef}`+(m.mark_text?` (марка „${m.mark_text}“)`:'')+`\n\n${text}`, company:''}});
+  const {data,error}=await sb.functions.invoke('matter-message',{body:{matter_id:m.id, message:text, lang:lang}});
   let code=data&&data.error;
   if(error){ try{ const j=await error.context.json(); code=j&&j.error }catch(e){} code=code||'send' }
   if(code) throw new Error(code);
-  msgText=''; msgNote=lang==='bg'?'Съобщението е изпратено. Отговаряме в рамките на един работен ден.':'Your message has been sent. We respond within one working day.';
+  msgText='';
+  msgNote=(lang==='bg'?'Съобщението е изпратено. Отговаряме в рамките на един работен ден.':'Your message has been sent. We respond within one working day.')
+    +(data&&data.copy?(lang==='bg'?' Изпратихме Ви копие по имейл.':' We have emailed you a copy.'):'');
+  matterMsgs=[{id:'new'+Date.now(), matter_id:m.id, body:text, created_at:new Date().toISOString()}, ...matterMsgs];
  }catch(e){
-  msgNote=String(e.message)==='too_many'
-   ?(lang==='bg'?'Изпратени са твърде много съобщения за кратко време. Моля, опитайте отново след около час.':'Too many messages in a short time. Please try again in about an hour.')
+  const c=String(e.message);
+  msgNote=c==='too_many'
+   ?(lang==='bg'?'Изпратени са твърде много съобщения за кратко време. Моля, опитайте отново след 10 минути.':'Too many messages in a short time. Please try again in 10 minutes.')
+   :c==='auth'
+   ?(lang==='bg'?'Сесията Ви е изтекла. Моля, влезте отново и изпратете съобщението.':'Your session has expired. Please sign in again and send the message.')
    :(lang==='bg'?'Съобщението не беше изпратено. Моля, опитайте отново или пишете на office@scaleyourmark.com.':'The message could not be sent. Please try again or email office@scaleyourmark.com.');
  }
  msgBusy=false; render();
@@ -6715,10 +6763,10 @@ function Acct(){
      ? (lang==='bg'?'чернова, стъпка ':'draft, step ')+(m.current_step||1)+'/9 · '+esc(m.ref)
        +`<div style="margin-top:7px"><button class="btn btn-quiet" data-resume="${esc(m.id)}" style="padding:5px 12px;font-size:12.5px">${
           open?(lang==='bg'?'Продължете (текуща) →':'Continue (current) →'):(lang==='bg'?'Продължете →':'Continue →')}</button>
-          <button class="btn btn-quiet" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button></div>`
+          ${canMsg(m)?`<button class="btn btn-quiet" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button>`:''}</div>`
      : esc(m.ref)+`<div style="margin-top:7px"><button class="btn btn-gold" data-monafter="1" data-ref="${esc(m.ref)}" data-mark="${esc(m.mark_text||'')}" style="padding:5px 12px;font-size:12.5px">${
           lang==='bg'?'+ Заявете мониторинг':'+ Order trademark monitoring'}</button>
-          <button class="btn btn-quiet" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button></div>`;
+          ${canMsg(m)?`<button class="btn btn-quiet" data-msgref="${esc(m.ref)}" style="padding:5px 12px;font-size:12.5px">${lang==='bg'?'Съобщение':'Message'}</button>`:''}</div>`;
    return `<tr>${cell(esc(m.mark_text||(lang==='bg'?'(без словен елемент)':'(no word element)')), sub)}
     <td class="num">${ROUTES[m.route]?ROUTES[m.route].code:esc(m.route)}</td>
     <td class="num">${m.class_count||'—'}</td>
@@ -6779,7 +6827,7 @@ function wire(){
  app.querySelectorAll('[data-msgref]').forEach(b=>b.onclick=()=>{msgRef=b.dataset.msgref;msgNote=null;render();
    const c=document.getElementById('msgcard'); if(c){c.scrollIntoView({behavior:'smooth',block:'start'}); const t=document.getElementById('msg_text'); if(t) setTimeout(()=>t.focus({preventScroll:true}),350)}});
  { const ms=app.querySelector('#msg_send'); if(ms) ms.onclick=()=>sendMatterMsg();
-   const mr=app.querySelector('#msg_ref'); if(mr) mr.onchange=()=>{msgRef=mr.value};
+   const mr=app.querySelector('#msg_ref'); if(mr) mr.onchange=()=>{msgRef=mr.value;msgNote=null;render()};
    const mt=app.querySelector('#msg_text'); if(mt) mt.oninput=()=>{msgText=mt.value}; }
  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{authTab=b.dataset.tab;authMsg=null;recovering=false;render()});
 
