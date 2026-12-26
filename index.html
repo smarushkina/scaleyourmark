@@ -6560,7 +6560,7 @@ function admWireRows(){
 }
 function admWire(){
  if(!app.querySelector('#admcard')) return;
- app.querySelectorAll('[data-admf]').forEach(e=>{const f=()=>{admF[e.dataset.admf]=e.value;admRefresh()}; if(e.tagName==='SELECT') e.onchange=f; else {e.oninput=f; e.onchange=f}});
+ app.querySelectorAll('[data-admf]').forEach(e=>{const f=()=>{admF[e.dataset.admf]=e.value;admRefresh()}; if(e.tagName==='SELECT') e.onchange=f; else e.oninput=f; /* без onchange: той идва при напускане на полето, подменя списъка и първото натискане на бутон се губи */});
  app.querySelector('#adm_del').onchange=e=>{admF.del=e.target.checked;admRefresh()};
  app.querySelector('#adm_clear').onclick=()=>{admF={q:'',tl:'',route:'',status:'',kind:'',from:'',to:'',del:false,sort:'new',group:admF.group};render()};
  app.querySelector('#adm_csv').onclick=admExportList; app.querySelector('#adm_csv2').onclick=admExportStat;
