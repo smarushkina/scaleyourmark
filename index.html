@@ -1125,10 +1125,10 @@ const STEPS=[
  {n:6,key:'priority',t:{bg:'Разполагате ли с право на приоритет?',en:'Are you entitled to claim priority?'},
   i:{bg:'Ако през последните шест месеца сте подали заявка за регистрация на същата марка в друга държава, при определени условия можете да претендирате конвенционен приоритет, като запазите датата на първоначалното подаване. Това право осигурява предимство при определяне на поредността на заявките и следва да бъде надлежно заявено и удостоверено в установените срокове.',
      en:'If, within the last six months, you have filed an application to register the same trademark in another country, you may, subject to certain conditions, claim Convention priority and retain the date of that first filing. This right gives you precedence in determining the order of applications and must be duly claimed and substantiated within the prescribed time limits.'},
-  need:{bg:['Номер и дата на по-ранната заявка','Приоритетен документ','За EUTM — по-ранни национални марки (сеньорност)'],
+  need:{bg:['Номер и дата на по-ранната заявка','Приоритетен документ','За EUTM — по-ранни национални марки (старшинство)'],
         en:['Number and date of the earlier application','The priority document','For an EUTM — earlier national marks (seniority)']},
   man:{bg:['Конвенционен приоритет по чл. 4 от Парижката конвенция: 6 месеца, същата марка, същите стоки.',
-           'Сеньорността при EUTM позволява да оставите националните марки да изтекат, без да губите датите им.',
+           'Старшинството при EUTM позволява да оставите националните марки да изтекат, без да губите датите им.',
            'Изложбен приоритет — 6 месеца от официално признато международно изложение.',
            'Декларацията за достоверност не е формалност: невярна декларация води до недействителност поради недобросъвестност.'],
        en:['Convention priority under art. 4 Paris: 6 months, same mark, same goods.',
@@ -2523,7 +2523,7 @@ async function hydrateImg(st){
  }catch(e){}
 }
 
-/* Дата на по-ранната заявка (приоритет) или марка (сеньорност), ГГГГ-ММ-ДД
+/* Дата на по-ранната заявка (приоритет) или марка (старшинство), ГГГГ-ММ-ДД
    от полето type=date. Конвенционният приоритет важи 6 месеца от нея
    (чл. 4 от Парижката конвенция) — след това само предупреждаваме, а
    преценката остава за адвоката. */
@@ -3366,8 +3366,8 @@ const GUIDE = {
 ]},
 
 6:{b:[
- ['h',{bg:'Право на приоритет и сеньорност',en:'Right of priority and seniority'}],
- ['p',{bg:'При подаване на заявка за регистрация на марка може да бъде претендирано право на приоритет въз основа на по-ранна заявка или сеньорност въз основа на по-ранна регистрирана марка. Двете правни възможности имат различни предпоставки, приложно поле и правни последици.',
+ ['h',{bg:'Право на приоритет и старшинство',en:'Right of priority and seniority'}],
+ ['p',{bg:'При подаване на заявка за регистрация на марка може да бъде претендирано право на приоритет въз основа на по-ранна заявка или старшинство въз основа на по-ранна регистрирана марка. Двете правни възможности имат различни предпоставки, приложно поле и правни последици.',
       en:'When filing a trademark application, you may claim a right of priority based on an earlier application, or seniority based on an earlier registered trademark. The two mechanisms differ in their requirements, scope and legal effects.'}],
  ['h',{bg:'Право на приоритет',en:'Right of priority'}],
  ['p',{bg:'Правото на приоритет позволява при последващо заявяване на марка да бъде призната датата на първоначалната заявка като приоритетна дата. По този начин се осигурява предимство при определяне на поредността на заявките спрямо по-късно заявени идентични или сходни марки.',
@@ -3382,12 +3382,12 @@ const GUIDE = {
              ['Identity',' — the application must concern the same trademark and be filed by the same applicant or their successor in title.'],
              ['Goods and services',' — priority is recognised only for goods and services that are identical to, or contained within, those of the first application.'],
              ['Claim',' — priority is claimed when the subsequent application is filed, stating the country, date and number of the first application. The priority document must be submitted within two months (national trademark) or three months (EU trademark) of filing.']]}],
- ['h',{bg:'Сеньорност (само за марка на Европейския съюз)',en:'Seniority (European Union trademarks only)'}],
- ['p',{bg:'Сеньорността позволява на притежателя на по-ранна национална марка да запази произтичащите от нея права в рамките на последваща регистрация на идентична марка на Европейския съюз.',
+ ['h',{bg:'Старшинство (само за марка на Европейския съюз)',en:'Seniority (European Union trademarks only)'}],
+ ['p',{bg:'Старшинството (в Регламент (ЕС) 2017/1001 — „предходност“, чл. 39 и 40) позволява на притежателя на по-ранна национална марка да запази произтичащите от нея права в рамките на последваща регистрация на идентична марка на Европейския съюз.',
       en:'Seniority allows the owner of an earlier national trademark to preserve the rights deriving from it within a subsequent registration of an identical European Union trademark.'}],
  ['ulb',{bg:[['Основание',' — по-ранна регистрирана национална марка в държава – членка на ЕС, марка на Бенелюкс или международна регистрация с действие в държава членка, регистрирана към датата на подаване на заявката за марка на ЕС.'],
              ['Идентичност',' — марката на ЕС трябва да е идентична с по-ранната марка и да принадлежи на същия притежател.'],
-             ['Стоки и услуги',' — сеньорността се признава за стоките и услугите, които са идентични с или се съдържат в обхвата на по-ранната регистрация.'],
+             ['Стоки и услуги',' — старшинството се признава за стоките и услугите, които са идентични с или се съдържат в обхвата на по-ранната регистрация.'],
              ['Срок',' — може да бъде заявена заедно със заявката за марка на ЕС, в двумесечен срок след подаването ѝ или след регистрацията на марката на ЕС.'],
              ['Правни последици',' — ако притежателят се откаже от по-ранната национална регистрация или я остави да изтече, той се счита за запазил същите права в съответната държава членка, които би имал, ако националната регистрация продължаваше да действа.']],
          en:[['Basis',' — an earlier registered national trademark in an EU Member State, a Benelux trademark, or an international registration with effect in a Member State, registered as at the filing date of the EU trademark application.'],
@@ -3397,7 +3397,7 @@ const GUIDE = {
              ['Legal effects',' — if the owner surrenders the earlier national registration or allows it to lapse, the owner is deemed to retain the same rights in the Member State concerned as they would have had if the national registration had continued in force.']]}],
  ['h',{bg:'Основни разлики',en:'Key differences'}],
  ['ulb',{bg:[['Приоритетът',' се основава на по-ранна заявка и се претендира в шестмесечен срок. Приложим е при национални, европейски и международни процедури за регистрация на марки.'],
-             ['Сеньорността',' се основава на по-ранна регистрирана марка и е приложима единствено в системата на марката на Европейския съюз.']],
+             ['Старшинството',' се основава на по-ранна регистрирана марка и е приложимо единствено в системата на марката на Европейския съюз.']],
          en:[['Priority',' is based on an earlier application and must be claimed within six months. It is available in national, EU and international registration procedures.'],
              ['Seniority',' is based on an earlier registered trademark and is available only within the European Union trademark system.']]}]
 ]},
@@ -3920,9 +3920,9 @@ function body(k){
    ['convention',{bg:'Конвенционен приоритет (6 месеца)',en:'Convention priority (6 months)'},
            {bg:'Същата марка, същите стоки, подадена другаде преди по-малко от 6 месеца.',
             en:'Same mark, same goods, filed elsewhere less than 6 months ago.'}],
-   ['seniority',{bg:'Сеньорност (само марка на ЕС)',en:'Seniority (EUTM only)'},
+   ['seniority',{bg:'Старшинство (само марка на ЕС)',en:'Seniority (EUTM only)'},
            {bg:'Запазва датите на по-ранни национални марки.',en:'Preserves the dates of earlier national marks.'}]]
-   .filter(o=>o[0]!=='seniority' || state.route==='eutm');   // сеньорност има само при марка на ЕС
+   .filter(o=>o[0]!=='seniority' || state.route==='eutm');   // старшинство има само при марка на ЕС
   return `<div class="opts">${opts.map(([id,t,s])=>
    `<button class="opt" data-prio="${id}" data-on="${p.claim===id?1:0}"><span class="tick"></span>
      <span><span class="ot">${esc(L(t))}</span><span class="os">${esc(L(s))}</span></span><span></span></button>`).join('')}</div>
@@ -3930,7 +3930,7 @@ function body(k){
      ?'Конвенционен приоритет се заявява, когато в последните 6 месеца сте подали идентична марка за идентични стоки и услуги в страна — членка на '+A_(PARIS_LIST,'Парижката конвенция')+'.'
      :'Convention priority is claimed where, within the last 6 months, you filed an identical mark for identical goods and services in a country party to the '+A_(PARIS_LIST,'Paris Convention')+'.'}</p>`:''}
   ${p.claim==='seniority'?`<p class="quiet" style="margin:14px 0 0">${lang==='bg'
-     ?'Сеньорност се иска, когато вече притежавате идентична по-ранна марка за идентични стоки и услуги, регистрирана в държава – членка на ЕС, като марка на Бенелюкс или като международна регистрация с действие в държава членка. Марката на ЕС запазва правата от нея, дори ако по-късно я оставите да изтече. Шестмесечен срок няма — сеньорност може да се заяви със заявката или в два месеца след подаването ѝ.'
+     ?'Старшинство се иска, когато вече притежавате идентична по-ранна марка за идентични стоки и услуги, регистрирана в държава – членка на ЕС, като марка на Бенелюкс или като международна регистрация с действие в държава членка. Марката на ЕС запазва правата от нея, дори ако по-късно я оставите да изтече. Шестмесечен срок няма — старшинство може да се заяви със заявката или в два месеца след подаването ѝ.'
      :'Seniority is claimed where you already own an identical earlier mark for identical goods and services, registered in an EU Member State, as a Benelux mark, or as an international registration with effect in a Member State. The EU trade mark keeps the rights deriving from it even if you later let it lapse. There is no six-month limit — seniority may be claimed with the application or within two months of filing.'}</p>`:''}
   ${p.claim!=='none'?(()=>{
     const sen=p.claim==='seniority', di=priorDateInfo(), todayIso=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
@@ -4338,7 +4338,7 @@ const TERMS_BG = `<nav class="ttoc" aria-label="Съдържание"><div class
 <tr class="even">
 <td><strong>6</strong></td>
 <td><strong>Разполагате ли с право на приоритет?</strong></td>
-<td>Претенция за приоритет или сеньорност, когато е приложимо</td>
+<td>Претенция за приоритет или старшинство, когато е приложимо</td>
 </tr>
 <tr class="odd">
 <td><strong>7</strong></td>
@@ -6282,7 +6282,7 @@ function poaHtml(opts){
  <p><b>${markBG}</b> — ${e(kind.bg)}, индивидуална марка${f.colour?', със заявена претенция за цвят':''}, за стоки и/или услуги от клас ${e(cls)} по Ницската класификация.</p>
  ${f.route==='madrid'&&f.countries.length?`<p>С посочване на следните договарящи страни: ${e(f.countries.join(', '))}.</p>`:''}
  ${f.priorKind!=='none'&&(f.priorNumber||f.priorCountry)?(f.priorKind==='seniority'
-   ?`<p>Със заявена претенция за сеньорност на по-ранна марка № ${e(f.priorNumber||'—')}${f.priorCountry?', регистрирана в '+e(f.priorCountry):''}${pdBG?', с дата на подаване '+e(pdBG):'.'}</p>`
+   ?`<p>Със заявена претенция за старшинство на по-ранна марка № ${e(f.priorNumber||'—')}${f.priorCountry?', регистрирана в '+e(f.priorCountry):''}${pdBG?', с дата на подаване '+e(pdBG):'.'}</p>`
    :`<p>Със заявена претенция за конвенционен приоритет по по-ранна заявка ${e(f.priorNumber||'—')}${f.priorCountry?', подадена в '+e(f.priorCountry):''}${pdBG?' на '+e(pdBG):'.'}</p>`):''}
  <p>С правото да подава заявка за регистрация на горепосочената марка ${onBehalfBG} пред ${e(off.bg)}, както и да извършва ${onBehalfBG} всички необходими действия пред ${e(off.bg)} по защита на правата и законните интереси на упълномощителя относно посочения обект на индустриална собственост, да упълномощава трето лице за процесуално представителство, както и да прехвърля изцяло или частично предоставените тук правомощия на трето лице, което има законовото право да ги упражнява.</p>
  <hr>
@@ -6723,7 +6723,7 @@ function openAdmEdit(id){
   <h4 style="margin:10px 0">${T2('Стоки и услуги','Goods and services')}</h4>
   <div class="field"><label for="ae_terms">${T2('По един на ред, във вида „клас: термин“','One per line, as “class: term”')}</label><textarea id="ae_terms" rows="8">${esc(m.tt.map(t=>t.c+': '+t.t).join('\n'))}</textarea></div>
   <h4 style="margin:10px 0">${T2('По-ранна дата','Earlier date')}</h4>
-  <div class="field"><label for="ae_claim">${T2('Претенция','Claim')}</label><select id="ae_claim">${o('none',T2('Няма','None'),pr.claim||'none')}${o('convention',T2('Приоритет','Priority'),pr.claim)}${o('seniority',T2('Предходност','Seniority'),pr.claim)}</select></div>
+  <div class="field"><label for="ae_claim">${T2('Претенция','Claim')}</label><select id="ae_claim">${o('none',T2('Няма','None'),pr.claim||'none')}${o('convention',T2('Приоритет','Priority'),pr.claim)}${o('seniority',T2('Старшинство','Seniority'),pr.claim)}</select></div>
   ${f('prnum',T2('Номер','Number'),pr.number)}${f('prdate',T2('Дата (ГГГГ-ММ-ДД)','Date (YYYY-MM-DD)'),pr.date)}
   ${draft?'':`<h4 style="margin:10px 0">${T2('Етап','Stage')}</h4><div class="field"><label for="ae_status">${T2('При „подадена във ведомството“ клиентът получава имейл.','With “filed” the client receives an email.')}</label><select id="ae_status">${[m.status,...ADM_TO.filter(x=>x!==m.status)].map(k=>o(k,DBSTATUS[k]?L(DBSTATUS[k]):k,m.status)).join('')}</select></div>`}
   ${f('reason',T2('Причина за промяната (за дневника)','Reason for the change (for the log)'),'')}
@@ -7429,7 +7429,7 @@ function wire(){
  app.querySelectorAll('[data-route]').forEach(el=>el.onclick=()=>{state.route=el.dataset.route;
    // при марка на ЕС „комбинирана“ не съществува — знакът минава към фигуративна
    if(state.route==='eutm' && state.kind==='comb') state.kind='fig';
-   // сеньорност има само при марка на ЕС — при друг маршрут претенцията отпада
+   // старшинство има само при марка на ЕС — при друг маршрут претенцията отпада
    if(state.route!=='eutm' && state.priority && state.priority.claim==='seniority'){ state.priority.claim='none'; state.priority.number=''; state.priority.country=''; state.priority.date='' }
    save();render()});
  const mdc=app.querySelector('#mdc');
