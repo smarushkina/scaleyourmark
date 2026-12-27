@@ -1625,6 +1625,26 @@ const ACQ = (function(){
  return out;
 })();
 
+/* ——— Брояч на посещенията —————————————————————————————————————————
+   Без бисквитки и без нищо, записано в устройството. При всяка отворена
+   страница се праща само адресът ѝ, езикът и източникът от ACQ. Сървърът
+   (функция `track`) прави от IP адреса и браузъра хеш с дневна сол и не
+   пази самия адрес. Не се брои, когато браузърът изпраща Global Privacy
+   Control или Do Not Track, при вход като адвокат и извън живия домейн. */
+let lastTracked=null;
+function trackView(path){
+ try{
+  if(path===lastTracked) return; lastTracked=path;
+  if(!/^(www\.)?scaleyourmark\.com$/.test(location.hostname)) return;
+  if(navigator.globalPrivacyControl || navigator.doNotTrack==='1' || window.doNotTrack==='1') return;
+  if(typeof isAdmin==='function' && isAdmin()) return;
+  fetch(SB_URL+'/functions/v1/track',{method:'POST',keepalive:true,mode:'cors',credentials:'omit',
+   headers:{'Content-Type':'text/plain'},
+   body:JSON.stringify({path,lang:(typeof lang!=='undefined'?lang:null),source:ACQ.source,medium:ACQ.medium,campaign:ACQ.campaign,referrer:ACQ.referrer})
+  }).catch(()=>{});
+ }catch(e){}
+}
+
 function loadUsers(){try{return JSON.parse(localStorage.getItem(USERS_KEY)||'[]')}catch(e){return []}}
 function saveUsers(u){try{localStorage.setItem(USERS_KEY,JSON.stringify(u))}catch(e){}}
 function loadAuth(){try{return JSON.parse(localStorage.getItem(AUTH_KEY)||'null')}catch(e){return null}}
@@ -2898,6 +2918,46 @@ function acqRows(){
  }).join('');
 }
 
+/* ——— Посещения (брояч без бисквитки) ——————————————————————————————
+   Данните идват от app.admin_visit_stats. „Посетители“ е сборът на
+   уникалните посетители по дни: хешът се сменя всеки ден, затова един
+   човек, дошъл в два различни дни, се брои два пъти. */
+let vis=null, visAsked=false, visErr=null, visDays=30;
+async function loadVisits(){
+ if(!remote || !sb || !auth || !isAdmin()) return;
+ visAsked=true;
+ const {data,error}=await sb.rpc('admin_visit_stats',{p_days:visDays});
+ visErr=error?(error.message||String(error)):null; vis=error?null:data;
+ render();
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest&&e.target.closest('[data-visdays]'); if(!b) return;
+ visDays=+b.dataset.visdays; vis=null; loadVisits();
+});
+function visitCard(){
+ if(!isAdmin()) return '';
+ if(!visAsked) setTimeout(loadVisits,0);
+ const B=lang==='bg', n=v=>Number(v||0).toLocaleString(B?'bg-BG':'en-GB');
+ const btn=d=>`<button class="btn ${d===visDays?'btn-primary':'btn-ghost'}" data-visdays="${d}" style="padding:7px 12px;font-size:13px">${d} ${B?'дни':'days'}</button>`;
+ let body;
+ if(visErr) body=`<p class="quiet">${esc(visErr)}</p>`;
+ else if(!vis) body=`<p class="quiet">${B?'Зареждане…':'Loading…'}</p>`;
+ else{
+  const t=vis.totals||{}, conv=t.visitors?Math.round(t.matters*1000/t.visitors)/10:0;
+  const days=vis.days||[], mx=Math.max(1,...days.map(d=>d.visitors));
+  const bars=days.length?`<div style="display:flex;align-items:flex-end;gap:3px;height:90px;margin:6px 0 2px">${days.map(d=>`<div title="${esc(d.day)}: ${d.visitors} ${B?'посетители':'visitors'}, ${d.visits} ${B?'посещения':'visits'}" style="flex:1;min-width:3px;background:var(--gold,#b8925a);opacity:.85;border-radius:2px 2px 0 0;height:${Math.max(3,Math.round(d.visitors*100/mx))}%"></div>`).join('')}</div><div class="quiet" style="display:flex;justify-content:space-between;font-size:12px"><span>${esc(days[0].day)}</span><span>${esc(days[days.length-1].day)}</span></div>`:`<p class="quiet">${B?'Още няма посещения за периода.':'No visits in this period yet.'}</p>`;
+  const kpi=(v,l)=>`<div style="flex:1;min-width:120px"><div style="font-size:26px;font-weight:600">${v}</div><div class="quiet" style="font-size:13px">${l}</div></div>`;
+  const src=(vis.sources||[]).map(r=>`<tr><td style="padding-left:22px">${esc(r.source)} <span class="quiet">/ ${esc(r.medium)}</span></td><td>${esc(r.campaign||'—')}</td><td class="num">${n(r.visitors)}</td><td class="num r" style="padding-right:22px">${n(r.visits)}</td></tr>`).join('');
+  const pg=(vis.pages||[]).map(r=>`<tr><td style="padding-left:22px">${esc(r.path)}</td><td class="num r" style="padding-right:22px">${n(r.visits)}</td></tr>`).join('');
+  body=`<div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 6px">${kpi(n(t.visitors),B?'посетители':'visitors')}${kpi(n(t.visits),B?'отворени страници':'page views')}${kpi(n(t.matters),B?'нови преписки':'new matters')}${kpi(conv+'%',B?'преписки на 100 посетители':'matters per 100 visitors')}</div>${bars}</div>
+  <div class="tblwrap"><table class="tbl admt"><thead><tr><th style="padding-left:22px">${B?'Източник':'Source'}</th><th>${B?'Кампания':'Campaign'}</th><th>${B?'Посетители':'Visitors'}</th><th style="text-align:right;padding-right:22px">${B?'Страници':'Pages'}</th></tr></thead><tbody>${src||`<tr><td colspan="4" class="quiet" style="padding-left:22px">—</td></tr>`}</tbody></table></div>
+  <div class="tblwrap"><table class="tbl admt"><thead><tr><th style="padding-left:22px">${B?'Най-отваряни страници':'Most viewed pages'}</th><th style="text-align:right;padding-right:22px">${B?'Отваряния':'Views'}</th></tr></thead><tbody>${pg||`<tr><td colspan="2" class="quiet" style="padding-left:22px">—</td></tr>`}</tbody></table></div><div class="pad" style="padding-top:0">`;
+ }
+ return `<div class="card" style="overflow:hidden"><div class="pad">
+  <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center"><h3>${B?'Посещения на сайта':'Site visits'}</h3><div style="display:flex;gap:6px">${btn(7)}${btn(30)}${btn(90)}</div></div>
+  <p class="quiet" style="margin:6px 0 0">${B?'Без бисквитки и без външен брояч. Посетителят се разпознава само в рамките на деня по хеш, от който IP адресът не може да бъде възстановен; посещенията на адвоката и роботите не се броят.':'No cookies and no third-party counter. A visitor is recognised only within the day by a hash from which the IP address cannot be recovered; lawyer visits and bots are not counted.'}</p>
+  ${body}</div></div>`;
+}
 function acqCard(){
  if(!isAdmin()) return '';
  return `<div class="card" style="overflow:hidden">
@@ -5001,7 +5061,7 @@ function payTermsBlock(){
 }
 
 /* Политиката за поверителност — от „2.1. Politika-za-poveritelnost_clean_amended_19.11.2026.docx“, превърната с pandoc. */
-const PRIVACY_IN_FORCE = '18.11.2026';
+const PRIVACY_IN_FORCE = '28.12.2026';
 const PRIVACY_BG = `<nav class="ttoc" aria-label="Съдържание"><div class="kicker">Съдържание</div><ol><li><a href="#pv-1" data-tgo="pv-1">1. Въведение</a></li><li><a href="#pv-2" data-tgo="pv-2">2. Понятия</a></li><li><a href="#pv-3" data-tgo="pv-3">3. Декларация относно политиката по защита на личните данни</a></li><li><a href="#pv-4" data-tgo="pv-4">4. Задължения и роли по Регламента</a></li><li><a href="#pv-5" data-tgo="pv-5">5. Принципи за защита на данните</a></li><li><a href="#pv-6" data-tgo="pv-6">6. Личните данни се обработват законосъобразно, добросъвестно и прозрачно</a></li><li><a href="#pv-7" data-tgo="pv-7">7. Цели на обработването</a></li><li><a href="#pv-8" data-tgo="pv-8">8. Правно основание</a></li><li><a href="#pv-9" data-tgo="pv-9">9. Принцип на минимално необходимото</a></li><li><a href="#pv-10" data-tgo="pv-10">10. Актуализиране на лични данни</a></li><li><a href="#pv-11" data-tgo="pv-11">11. Срок на съхранение</a></li><li><a href="#pv-12" data-tgo="pv-12">12. Категории лични данни</a></li><li><a href="#pv-13" data-tgo="pv-13">13. Лица, които получават достъп и обработват лични данни от името на Дружеството</a></li><li><a href="#pv-14" data-tgo="pv-14">14. Права на субектите на данни</a></li><li><a href="#pv-15" data-tgo="pv-15">15. Трансфер на лични данни</a></li><li><a href="#pv-16" data-tgo="pv-16">16. Сигурност на данните. Лица с право на достъп до личните данни</a></li><li><a href="#pv-17" data-tgo="pv-17">17. Средства за комуникация</a></li><li><a href="#pv-18" data-tgo="pv-18">18. Технически и организационни мерки за защита на личните данни</a></li><li><a href="#pv-19" data-tgo="pv-19">19. Оценка на риска</a></li><li><a href="#pv-20" data-tgo="pv-20">20. Нарушения на сигурността</a></li><li><a href="#pv-21" data-tgo="pv-21">21. Регистър на дейностите по обработване</a></li></ol></nav>
 <article class="guidebody termsdoc">
 <h2 id="pv-1">1. Въведение</h2>
@@ -5063,6 +5123,7 @@ const PRIVACY_BG = `<nav class="ttoc" aria-label="Съдържание"><div cla
 <li><p>отговор на запитвания през формата за контакт и по електронна поща;</p></li>
 <li><p>изпращане на бюлетин на абонати, дали съгласие;</p></li>
 <li><p>сигурност на Сайта, доказване на подписването на пълномощно и на приемането на Общите условия, анализ на източника на постъпилите заявки;</p></li>
+<li><p>обобщена статистика на посещенията на Сайта — брой посещения и посетители, отворени страници и източник на посещението — без бисквитки и без запис в устройството на посетителя;</p></li>
 <li><p>сключване и изпълнение на трудови договори и на граждански договори, изготвяне на документи, изплащане на възнаграждения, данъци и осигуровки, когато Дружеството има служители или изпълнители;</p></li>
 <li><p>счетоводно и данъчно отчитане;</p></li>
 <li><p>установяване, упражняване и защита на правни претенции на Дружеството.</p></li>
@@ -5071,7 +5132,7 @@ const PRIVACY_BG = `<nav class="ttoc" aria-label="Съдържание"><div cla
 <p>Дружеството обработва лични данни <strong>на основание договор</strong>, когато обработването е необходимо за сключването или изпълнението на договор с Клиента по Общите условия, на трудов или граждански договор, както и за предприемане на стъпки по искане на субекта преди сключването на договор.</p>
 <p>Дружеството обработва лични данни <strong>по закон</strong>, когато това се изисква от: Наредбата за оформяне, подаване и експертиза на заявки за регистрация на марки и географски означения (име, адрес и ЕГН на заявител физическо лице); от Закона за счетоводството и от Закона за данък върху добавената стойност (данни във фактури, включително ЕГН на физическо лице); Закона за защита на потребителите (рекламации и отказ от договора); трудовото, осигурителното и данъчното законодателство; законодателството относно ограничителните мерки и, когато е приложимо, Закона за мерките срещу изпирането на пари.</p>
 <p>Дружеството обработва лични данни на основание <strong>дадено съгласие</strong> само за изпращане на бюлетин и маркетингови съобщения и за съхраняване на данни на кандидати за работа след приключване на подбора. Съгласието може да бъде оттеглено по всяко време, без това да засяга законосъобразността на обработването преди оттеглянето. Предоставянето на данни на обработващи лични данни от името на Дружеството не изисква съгласие — то се урежда с договор по чл. 28 от Регламента.</p>
-<p>Дружеството обработва лични данни на основание <strong>легитимен интерес</strong> за: сигурността на Сайта и на профилите; доказване на подписването на пълномощно и на приемането на Общите условия; защита при правен спор, включително при оспорено картово плащане; анализ на източника на постъпилите заявки; отговор на запитвания, които не водят до договор. Легитимният интерес е претеглен спрямо интересите, правата и свободите на субектите на данни.</p>
+<p>Дружеството обработва лични данни на основание <strong>легитимен интерес</strong> за: сигурността на Сайта и на профилите; доказване на подписването на пълномощно и на приемането на Общите условия; защита при правен спор, включително при оспорено картово плащане; анализ на източника на постъпилите заявки; обобщена статистика на посещенията на Сайта; отговор на запитвания, които не водят до договор. Легитимният интерес е претеглен спрямо интересите, правата и свободите на субектите на данни.</p>
 <p>Дружеството не обработва специални категории лични данни, освен данни за здравето на служители, когато това е необходимо за изпълнение на задължения в областта на трудовото и осигурителното право (чл. 9, § 2, б. „б“ от Регламента).</p>
 <h3>Задължително ли е предоставянето на данните</h3>
 <p>Предоставянето на данните за профила, за заявителя и за марката е договорно изискване, а данните, които се посочват в заявката пред Ведомството и във фактурата, включително ЕГН в случаите по т. 9, са и законово изискване. Без тях договорът не може да бъде сключен или изпълнен и заявката не може да бъде подадена (чл. 13, § 2, б. „д“ от Регламента).</p>
@@ -5093,6 +5154,7 @@ const PRIVACY_BG = `<nav class="ttoc" aria-label="Съдържание"><div cla
 <li><p>счетоводните документи, включително данните за плащанията и фактурите — в сроковете по Закона за счетоводството (10 години за счетоводните регистри и финансовите отчети);</p></li>
 <li><p>запитвания през формата за контакт, които не са довели до договор — 12 месеца;</p></li>
 <li><p>техническите журнали на Сайта — 6 месеца;</p></li>
+<li><p>записите за посещенията на Сайта (отворена страница, дата, език, вид устройство, източник на посещението и еднодневен псевдоним) — 13 месеца. IP адресът и данните за браузъра не се съхраняват: от тях се изчислява еднопосочен хеш с ключ, който се сменя всеки ден и се унищожава в края на деня, поради което след това псевдонимът не може да бъде свързан с конкретно лице или устройство;</p></li>
 <li><p>данните по услугата мониторинг — за срока на договора и 12 месеца след прекратяването му;</p></li>
 <li><p>данните на абонатите на бюлетина — до оттегляне на съгласието;</p></li>
 <li><p>личните данни по трудови договори — 3 години от прекратяването на договора, а данните, необходими за пенсионното осигуряване (ведомости за заплати) — 50 години;</p></li>
@@ -5198,14 +5260,15 @@ const PRIVACY_BG = `<nav class="ttoc" aria-label="Съдържание"><div cla
 </article>`;
 /* Политиката за бисквитки — от „3.Politika-za-biskvitki-ScaleYourMark_27.11.2026.docx“.
    Описва сайта без бисквитки. При добавяне на анализ или реклама тя става невярна и се сменя заедно с банера. */
-const COOKIES_IN_FORCE = '27.11.2026';
+const COOKIES_IN_FORCE = '28.12.2026';
 const COOKIES_BG = `<article class="guidebody termsdoc">
 <p>Настоящата политика описва какво уебсайтът scaleyourmark.com („Сайта“) записва в крайното Ви устройство. Тя е част от информационната рамка на Сайта по т. 13.4 и т. 18.5 от Общите условия и се прилага заедно с Политиката за защита на личните данни.</p>
 <h2 id="ck-1">1. Кой отговаря за Сайта</h2>
 <p><strong>„СкейлЙорМарк“ ЕООД</strong> (ScaleYourMark), ЕИК 208978671, гр. София, ул. „Добротица Деспот“ № 41, вх. Б, ет. 1, телефон +359 898648762, office@scaleyourmark.com („Дружеството“).</p>
 <h2 id="ck-2">2. Накратко</h2>
 <ul>
-<li><p><strong>Сайтът не поставя бисквитки.</strong> Не използваме инструменти за анализ на посещаемостта, рекламни пиксели и проследяване между сайтове.</p></li>
+<li><p><strong>Сайтът не поставя бисквитки.</strong> Не използваме външни инструменти за анализ на посещаемостта, рекламни пиксели и проследяване между сайтове.</p></li>
+<li><p>Посещенията се броят от собствен брояч, който не записва нищо в устройството Ви. Той не се включва, ако браузърът Ви изпраща сигнал Global Privacy Control или Do Not Track. Подробности — в т. 7 и т. 11 от Политиката за защита на личните данни.</p></li>
 <li><p>Затова няма банер за съгласие — няма за какво да искаме съгласие.</p></li>
 <li><p>В браузъра Ви се записват само няколко данни, без които Сайтът не може да работи. Те са изброени поименно в т. 4.</p></li>
 </ul>
@@ -7475,7 +7538,7 @@ function admTabs(){
  return `<nav class="admtabs" aria-label="${T2('Админ панел','Admin panel')}">${ADM_TABS.map(([k,t])=>`<a class="btn ${admTab===k?'btn-primary':'btn-ghost'}" href="${pathFor('acct',lang,{tab:k})}" data-admtab="${k}"${admTab===k?' aria-current="page"':''}>${esc(L(t))}${typeof n[k]==='number'?` <span class="num">${n[k]}</span>`:''}</a>`).join('')}</nav>`;
 }
 function admPage(){
- return admTabs()+(admTab==='stats'?statCard()+acqCard():admTab==='users'?usrCard():admTab==='msgs'?officeMsgs():admCard());
+ return admTabs()+(admTab==='stats'?statCard()+visitCard()+acqCard():admTab==='users'?usrCard():admTab==='msgs'?officeMsgs():admCard());
 }
 async function sendMatterMsg(){
  if(msgBusy) return;
@@ -8468,6 +8531,7 @@ function syncRoute(){
  }
  routeFirst=false;
  applyHead();
+ trackView(location.pathname);
 }
 /* Връзките в менюто са истински <a href> — за да ги следват търсачките.
    Обикновеното натискане остава вътре в страницата (без презареждане);
