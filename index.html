@@ -5410,7 +5410,7 @@ function News(){
  const list=POSTS.filter(x=>newsFilter==='all'||x.type===newsFilter).slice().sort((a,b)=>b.d.localeCompare(a.d));
  const fb=(k,lb)=>`<button type="button" class="btn ${newsFilter===k?'btn-primary':'btn-quiet'}" data-newsf="${k}" aria-pressed="${newsFilter===k}">${lb}</button>`;
  return `${pageHead({bg:'Новини и казуси',en:'News & Cases'},
-   {bg:'Какво се случва в правото върху търговската марка',en:'What Is Happening in Trademark Law'},
+   {bg:'Какво се случва в света на търговските марки',en:'What Is Happening in Trademark Law'},
    {bg:'Новини от ведомствата и кратки анализи на решения по интересни казуси, с поуката за Вашия бизнес.',
     en:'News from the trademark offices and short analyses of notable decisions, with the takeaway for your business.'})}
  <section class="sec sec-warm"><div class="wrap">
@@ -8144,7 +8144,7 @@ function postRelated(p){
    ${link('guides',(B?'Ръководство: ':'Guide: ')+L(GSEO[g]),{guide:g})}
    ${link('price',B?'Цена за регистрация на търговска марка':'Trademark registration cost')}
    ${link('file',B?'Заявете марка онлайн':'File a trademark online')}</ul></div>
-  <div><div class="kicker" style="margin-bottom:8px">${B?'Още за правото върху търговската марка':'More on trademark law'}</div><ul class="rellist">
+  <div><div class="kicker" style="margin-bottom:8px">${B?'Още за търговските марки':'More on trademark law'}</div><ul class="rellist">
    ${more.map(x=>`<li><a class="inl newslink" href="${pathFor('news',lang,{news:x.id})}" data-news="${x.id}">${esc(L(x.t))}</a></li>`).join('')}</ul></div>
  </div>`;
 }
@@ -8314,7 +8314,7 @@ const SEO={
              'Безплатни подробни ръководства към всяка стъпка от заявяването на търговска марка в България, ЕС и по Мадридската система.'],
          en:['Trademark Registration Guides | ScaleYourMark',
              'Free, detailed guides to every step of filing a trademark in Bulgaria, the EU and under the Madrid System.']},
- news:{bg:['Новини и казуси: право върху търговската марка | ScaleYourMark',
+ news:{bg:['Новини и казуси за търговски марки | ScaleYourMark',
            'Новини от Патентното ведомство, EUIPO и WIPO и кратки анализи на съдебни решения за търговски марки, с поуката за Вашия бизнес.'],
        en:['Trademark Law News & Case Analyses | ScaleYourMark',
            'News from the Bulgarian Patent Office, EUIPO and WIPO and short analyses of trademark judgments, with the takeaway for your business.']},
