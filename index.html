@@ -554,11 +554,11 @@ a.inl:hover{text-decoration:underline; text-underline-offset:3px}
 .svcico{flex:none; width:44px; height:44px; margin:0 0 14px; border-radius:11px; display:flex; align-items:center;
   justify-content:center; background:var(--gold-soft); color:var(--gold)}
 .svcico svg{width:24px; height:24px; display:block}
-/* „Други услуги“: боксът се повдига леко под мишката (не на сензорен екран) */
+/* „Други услуги“ и „Ръководства“: боксът се повдига леко под мишката (не на сензорен екран) */
 @media (hover:hover) and (prefers-reduced-motion:no-preference){
- .svcitem:not(.newscard){transition:transform .22s ease, box-shadow .22s ease}
+ .svcitem:not(.newscard), .ggrid .gcard{transition:transform .22s ease, box-shadow .22s ease}
  .svcitem:not(.newscard) .svcico{transition:transform .22s ease}
- .svcitem:not(.newscard):hover{transform:translateY(-4px); box-shadow:0 10px 26px rgba(10,25,47,.13)}
+ .svcitem:not(.newscard):hover, .ggrid .gcard:hover{transform:translateY(-4px); box-shadow:0 10px 26px rgba(10,25,47,.13)}
  .svcitem:not(.newscard):hover .svcico{transform:scale(1.07)}
 }
 .svcprice{margin-top:14px; padding-top:11px; border-top:1px solid var(--line); font-size:15px; line-height:1.6; color:var(--ink-2);
