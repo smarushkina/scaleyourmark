@@ -551,6 +551,9 @@ a.inl:hover{text-decoration:underline; text-underline-offset:3px}
 @media (max-width:1100px){ .whylist.svc4{grid-template-columns:repeat(2,1fr)} }
 @media (max-width:600px){ .whylist.svc4{grid-template-columns:1fr} }
 .svcitem p{flex:1}
+.svcico{flex:none; width:44px; height:44px; margin:0 0 14px; border-radius:11px; display:flex; align-items:center;
+  justify-content:center; background:var(--gold-soft); color:var(--gold)}
+.svcico svg{width:24px; height:24px; display:block}
 .svcprice{margin-top:14px; padding-top:11px; border-top:1px solid var(--line); font-size:15px; line-height:1.6; color:var(--ink-2);
   display:flex; justify-content:space-between; gap:10px; align-items:baseline; flex-wrap:wrap}
 .svcprice strong{font-weight:600; color:var(--ink); text-align:right}
@@ -3673,6 +3676,25 @@ function rolesSection(){
  </div></section>`;
 }
 
+/* Иконите на боксовете в „Други услуги“ — в реда на услугите в Services(). */
+const SVC_ICO=[
+ /* стратегия: мишена */
+ '<circle cx="11" cy="13" r="8"/><circle cx="11" cy="13" r="3.6"/><path d="M11 13l7-7M18 6V3l3 3h-3z"/>',
+ /* мониторинг: око */
+ '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+ /* подаване на опозиция: документ със стрелка нагоре */
+ '<path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5M12 17.5v-6M9.4 14l2.6-2.6 2.6 2.6"/>',
+ /* отговор на опозиция: щит */
+ '<path d="M12 3l7.5 2.8v5.4c0 4.6-3 8.1-7.5 9.8-4.5-1.7-7.5-5.2-7.5-9.8V5.8z"/><path d="M8.6 12l2.4 2.4 4.5-4.7"/>',
+ /* нередовност или отказ: документ с удивителен знак */
+ '<path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5M12 11v3.6M12 17.6v.01"/>',
+ /* медиация и споразумения: два диалога */
+ '<path d="M3 5.5A1.5 1.5 0 0 1 4.5 4h9A1.5 1.5 0 0 1 15 5.5v6a1.5 1.5 0 0 1-1.5 1.5H8l-3 2.8V13h-.5A1.5 1.5 0 0 1 3 11.5z"/><path d="M18 9h1.5a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H19v2.8L16 18h-4.5a1.5 1.5 0 0 1-1.5-1.5V16"/>',
+ /* подновяване: кръгови стрелки */
+ '<path d="M20 11a8 8 0 0 0-14.3-4L3.5 9.2M3.5 4.5v4.7h4.7"/><path d="M4 13a8 8 0 0 0 14.3 4l2.2-2.2M20.5 19.5v-4.7h-4.7"/>',
+ /* прехвърляне и лицензиране: разменни стрелки */
+ '<path d="M4 8.5h16M16 4.5l4 4-4 4M20 15.5H4M8 11.5l-4 4 4 4"/>'
+];
 /* ---------- Услуги ----------------------------------------------------------
    Всички услуги по защитата на марката, подредени по етапа, в който клиентът
    има нужда от тях. Цените идват от същите константи като в заявката. */
@@ -3716,7 +3738,8 @@ function Services(){
    <h2>${B?'Когато е нужна повече от регистрация':'When You Need More Than Registration'}</h2>
   </div>
   <div class="whylist svc4">
-   ${items.map(([t,d])=>`<div class="whyitem svcitem">
+   ${items.map(([t,d],i)=>`<div class="whyitem svcitem">
+     <span class="svcico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${SVC_ICO[i]}</svg></span>
      <h3>${esc(L(t))}</h3>
      <p>${esc(L(d))}</p></div>`).join('')}
   </div>
